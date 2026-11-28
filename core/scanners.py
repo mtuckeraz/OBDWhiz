@@ -180,6 +180,29 @@ class ScannerRegistry:
         with self.lock:
             return [self.get(row[0]) for row in self.db.execute('SELECT id FROM scanners ORDER BY number').fetchall()]
 
+    def label_receivers(self, devices):
+        addresses = {device['id'].upper() for device in devices if device['transport'] == 'ble'}
+        if not addresses:
+            return devices
+        with self.lock:
+            rows = self.db.execute("""SELECT s.address,s.number,json_extract(s.profile,'$.name'),v.details
+                FROM scanners s
+                LEFT JOIN scanner_assignments a ON a.scanner_id=s.id AND a.ended IS NULL
+                LEFT JOIN dossiers v ON v.id=a.vehicle_id
+                WHERE s.transport='ble' AND s.address IN (SELECT value FROM json_each(?))""",
+                (json.dumps(sorted(addresses)),)).fetchall()
+        inventory = {}
+        for address, number, name, details in rows:
+            vehicle_label = None
+            if details is not None:
+                vehicle = json.loads(details)
+                model = ' '.join(str(vehicle[key]) for key in ('year', 'make', 'model', 'trim') if vehicle.get(key))
+                vehicle_label = ' · '.join(filter(None, (model, vehicle.get('plate')))) or 'Assigned vehicle'
+            inventory[address] = {'identifier': f'OBD-{number:03d}', 'name': name, 'vehicleLabel': vehicle_label}
+        return [{**device, 'inventory': inventory[device['id'].upper()]}
+                if device['transport'] == 'ble' and device['id'].upper() in inventory else device
+                for device in devices]
+
     def find(self, transport, address):
         with self.lock:
             row = self.db.execute('SELECT id FROM scanners WHERE transport=? AND address=?', (transport, address)).fetchone()

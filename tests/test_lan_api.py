@@ -95,3 +95,36 @@ class LanApiTests(unittest.TestCase):
         with patch.object(manager, 'answer', new=AsyncMock(return_value={'accepted': True})) as answer:
             self.assertEqual(self.request('/api/bluetooth/answer', {'promptId': 'request', 'value': '1234'}, cookie)[0], 200)
             answer.assert_awaited_once_with('request', '1234')
+
+    def test_discovery_and_refresh_show_current_inventory_assignment(self):
+        cookie = self.login()
+        registry = self.adapter.scan_worker.registry
+        address = '11:22:33:44:55:AA'
+        scanner = registry.register({'address': address, 'transport': 'ble', 'name': 'Shop Carista'})
+        vehicle = registry.dossiers.save({'make': 'Hyundai', 'model': 'Ioniq 5', 'year': 2025,
+                                          'plate': 'FLEET5'}, 'installation')
+        with registry.lock, registry.db:
+            registry.assign(scanner['id'], vehicle['id'], 'manual', None, 'installation')
+        receiver = {'id': address.lower(), 'transport': 'ble', 'name': 'Carista EVO', 'rssi': -47}
+        unknown = {**receiver, 'id': '11:22:33:44:55:BB'}
+        serial = {'id': 'COM3', 'name': 'USB serial', 'transport': 'serial'}
+        devices = [receiver, unknown, serial]
+        discovery = {'devices': devices, 'warning': None}
+        snapshot = {'available': True, 'devices': devices[:2]}
+        manager = self.adapter.bluetooth
+        with (patch.object(manager, 'discover', new=AsyncMock(return_value=discovery)),
+              patch.object(self.adapter, 'devices', new=AsyncMock(return_value=discovery)),
+              patch.object(manager, 'snapshot', new=AsyncMock(return_value=snapshot)),
+              patch.object(manager, 'power', new=AsyncMock(return_value=snapshot)),
+              patch.object(manager, 'cache_devices')):
+            for path, body, originals in (('/api/discover', {}, devices),
+                                          ('/api/bluetooth', None, snapshot['devices']),
+                                          ('/api/bluetooth/power', {'powered': True}, snapshot['devices'])):
+                status, _, response = self.request(path, body, cookie)
+                self.assertEqual(status, 200)
+                inventory = {'identifier': scanner['identifier'], 'name': 'Shop Carista',
+                             'vehicleLabel': '2025 Hyundai Ioniq 5 · FLEET5'}
+                self.assertEqual(json.loads(response)['devices'], [{**receiver, 'inventory': inventory}, *originals[1:]])
+            registry.release(scanner['id'], 'installation')
+            devices_after_release = json.loads(self.request('/api/bluetooth', cookie=cookie)[2])['devices']
+            self.assertEqual(devices_after_release[0]['inventory'], {**inventory, 'vehicleLabel': None})

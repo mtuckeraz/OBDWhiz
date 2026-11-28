@@ -169,7 +169,22 @@ function renderDevices() {
   if($('#device-list').dataset.signature===signature)return;
   $('#device-list').dataset.signature=signature;
   const disabled=state.busy || state.status?.adapter.connected || state.bluetooth?.pairing.status==='pairing';
-  $('#device-list').innerHTML=state.devices.map((d,i)=>`<div class="device"><div><strong>${E(d.name)}${d.saved?' · Saved receiver':''}</strong><p>${E(d.transport==='ble'?'Bluetooth LE':'Serial')} · ${E(d.id)}${d.rssi!=null?' · '+E(d.rssi)+' dBm':''}</p><p>${E(d.hint||'')}${d.paired?' · Paired':''}${d.trusted?' · Remembered by Pi':''}</p>${d.uuids?.length?`<details><summary>Advertised services</summary><p>${d.uuids.map(E).join('<br>')}</p></details>`:''}</div><div class="receiver-actions">${state.bluetooth?.available&&d.transport==='ble'?`<button class="button secondary" data-admin-only data-fleet="${i}" ${disabled?'disabled':''}>Add to fleet</button><button class="button secondary" data-pair="${i}" ${disabled?'disabled':''}>Pair (optional)</button>`:''}<button class="button secondary" data-device="${i}" ${disabled?'disabled':''}>Connect & scan</button></div></div>`).join('')||'<p class="muted">Discover nearby receivers, then choose your own OBD adapter.</p>';
+  $('#device-list').innerHTML=state.devices.map((d,i)=>{
+    const inventory=d.inventory;
+    const inventoryName=inventory?.name?.toUpperCase()!==d.id.toUpperCase() ? inventory?.name : null;
+    const title=inventory?.vehicleLabel || inventoryName || d.name;
+    const identity=[inventory?.identifier, inventory && !inventory.vehicleLabel ? 'Unassigned' : null,
+      title!==d.name ? d.name : null, d.transport==='ble'?'Bluetooth LE':'Serial', d.id,
+      d.rssi!=null ? d.rssi+' dBm' : null];
+    return `<div class="device"><div><strong>${E(title)}${d.saved?' · Saved receiver':''}</strong>
+      <p>${identity.filter(Boolean).map(E).join(' · ')}</p>
+      <p>${E(d.hint||'')}${d.paired?' · Paired':''}${d.trusted?' · Remembered by Pi':''}</p>
+      ${d.uuids?.length?`<details><summary>Advertised services</summary><p>${d.uuids.map(E).join('<br>')}</p></details>`:''}
+      </div><div class="receiver-actions">
+      ${state.bluetooth?.available&&d.transport==='ble'?`<button class="button secondary" data-admin-only data-fleet="${i}" ${disabled?'disabled':''}>Add to fleet</button>
+      <button class="button secondary" data-pair="${i}" ${disabled?'disabled':''}>Pair (optional)</button>`:''}
+      <button class="button secondary" data-device="${i}" ${disabled?'disabled':''}>Connect & scan</button></div></div>`;
+  }).join('')||'<p class="muted">Discover nearby receivers, then choose your own OBD adapter.</p>';
 }
 function renderFleet() {
   const f=state.fleet;if(!f)return;
@@ -328,7 +343,7 @@ async function refresh() {
 $('#discover').addEventListener('click',e=>action(e.target,async()=>{
   $('#discovery-note').textContent='Scanning nearby Bluetooth LE devices for 6 seconds…';
   const result=await api('/discover',{controller:state.bluetooth?.available?$('#bluetooth-controller').value:undefined});state.devices=result.devices;
-  $('#discovery-note').textContent=result.warning || `${result.devices.length} receiver(s) found. Match the name and address to your own adapter. Pair if required; many BLE receivers can connect directly.`;
+  $('#discovery-note').textContent=result.warning || `${result.devices.length} receiver(s) found. Assigned readers show their vehicle. Match new readers by Bluetooth name and address.`;
   renderDevices();
 }));
 $('#device-list').addEventListener('click',e=>{const b=e.target.closest('[data-device],[data-pair],[data-fleet]');if(!b)return;action(b,async()=>{

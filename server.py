@@ -98,6 +98,9 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
     async def discover(spec):
         return await bluetooth.discover(adapter, spec.get('controller')) if sys.platform == 'linux' else await adapter.devices()
 
+    def labeled_receivers(result):
+        return {**result, 'devices': scanners.label_receivers(result['devices'])}
+
     async def connect(spec):
         async with fleet.link_lock:
             if bluetooth.task and not bluetooth.task.done():
@@ -355,7 +358,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                         shutil.copyfileobj(stream, self.wfile)
                     return
                 if path == '/api/bluetooth':
-                    return self.json(run(bluetooth_status()))
+                    return self.json(labeled_receivers(run(bluetooth_status())))
                 if path == '/api/fleet':
                     return self.json(fleet.status())
                 if path == '/api/fleet/events':
@@ -572,7 +575,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                         raise ValueError('Pause automatic fleet scanning before turning the radio off.')
                     if adapter.state['connected']:
                         raise ValueError('Disconnect the receiver before changing the Pi Bluetooth radio.')
-                    return self.json(run(bluetooth.power(body.get('controller'), body.get('powered'))))
+                    return self.json(labeled_receivers(run(bluetooth.power(body.get('controller'), body.get('powered')))))
                 if path == '/api/bluetooth/pair':
                     if adapter.state['connected']:
                         raise ValueError('Disconnect the receiver before pairing.')
@@ -584,7 +587,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                 if path == '/api/discover':
                     if adapter.state['connected']:
                         raise ValueError('Disconnect the receiver before discovering adapters.')
-                    return self.json(run(discover(body)))
+                    return self.json(labeled_receivers(run(discover(body))))
                 if path == '/api/connect':
                     return self.json(run(connect(body)))
                 if path == '/api/initialize':
