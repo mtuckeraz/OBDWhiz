@@ -86,7 +86,10 @@
 <main>
 <section id="workspace" class="view active">
   <div class="page-title overview-heading"><div><h1>Diagnostic overview</h1><p class="muted">Review your latest vehicle scans or connect an adapter to start a new one.</p></div><div class="actions"><button class="button secondary" id="import-scan">Import scan</button><button class="button primary" data-view="connection">Connect adapter</button></div></div>
-  <div class="stats"><article><span>SAVED VEHICLES</span><strong id="vehicle-count">0</strong><p id="session-count">Stored on the Pi</p></article><article><span>ADAPTER</span><strong id="adapter-summary">Offline</strong><p id="adapter-detail">Carista EVO · direct Bluetooth</p></article><article><span>AI RESEARCH</span><strong id="ai-summary">Not configured</strong><p>Cited causes & diagnostic checks</p></article></div>
+  <div class="stats">
+    <article><span>SAVED VEHICLES</span><strong id="vehicle-count">0</strong><p id="session-count">Stored on the Pi</p></article>
+    <article><span>ADAPTER</span><strong id="adapter-summary">Offline</strong><p id="adapter-detail">Carista EVO · direct Bluetooth</p></article>
+  </div>
   <div class="work-grid"><section class="panel history"><div class="panel-heading"><h2>Vehicles</h2><span class="muted small">Recently scanned</span></div><div id="scan-list"></div></section>
     <section class="panel detail"><div id="scan-detail"><div class="empty hero-empty"><div class="scan-symbol" aria-hidden="true">⌁</div><h2>No diagnostic scan selected</h2><p>Connect an OBD reader to capture fault codes and diagnostic readings, or import a scan from another tool.</p><button class="button primary" data-view="connection">Set up a vehicle</button></div></div></section></div>
 </section>

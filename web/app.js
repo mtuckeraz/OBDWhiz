@@ -158,7 +158,6 @@ function renderStatus() {
   badge.classList.toggle('neutral', !a.connected);
   $('#adapter-summary').textContent=a.ready?'Ready':a.connected?'Connected':'Offline';
   $('#adapter-detail').textContent=a.device || 'Carista EVO · direct Bluetooth';
-  $('#ai-summary').textContent=ai.configured?'Available':'Not configured';
   $('#vehicle-count').textContent=state.vehicles.filter(v=>!v.demo).length;
   const sessions=state.vehicles.filter(g=>!g.demo).reduce((n,g)=>n+(g.totalScanCount||g.scans.length),0);
   $('#session-count').textContent=`${sessions} saved scan session${sessions===1?'':'s'}`;
