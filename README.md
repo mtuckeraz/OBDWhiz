@@ -34,11 +34,11 @@ cd "$HOME/OBDWhiz" && git pull --ff-only && bash install-pi.sh --service
 
 ### Install from an archive
 
-Copy `obdwhiz-pi-0.7.1.tar.gz` and its `.sha256` file from this project's `output` directory to your Pi. In a Pi terminal, as your normal user:
+Copy `obdwhiz-pi-0.7.2.tar.gz` and its `.sha256` file from this project's `output` directory to your Pi. In a Pi terminal, as your normal user:
 
 ```bash
-sha256sum -c obdwhiz-pi-0.7.1.tar.gz.sha256
-tar -xzf obdwhiz-pi-0.7.1.tar.gz
+sha256sum -c obdwhiz-pi-0.7.2.tar.gz.sha256
+tar -xzf obdwhiz-pi-0.7.2.tar.gz
 cd obdwhiz
 bash install-pi.sh
 ```

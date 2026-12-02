@@ -60,8 +60,10 @@ class ScanWorker:
         if transport == 'ble':
             from bleak import BleakScanner
             options = {}
-            controller = (self.registry.fleet.reader(address) or {}).get('controller') or scanner.get('controller')
-            if sys.platform == 'linux' and controller:
+            if sys.platform == 'linux':
+                reader = self.registry.fleet.reader(address) or {}
+                controller = await self.bluetooth.scan_controller(
+                    reader.get('controller') or scanner.get('controller'), reader.get('controllerAddress'))
                 options['bluez'] = {'adapter': controller.rsplit('/', 1)[-1]}
             device = await BleakScanner.find_device_by_address(address, timeout=10, **options)
             if not device:

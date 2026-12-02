@@ -60,6 +60,21 @@ class ScannerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(restored['id'], self.scanner['id'])
         self.assertEqual(len(self.registry.list()), 1)
 
+    async def test_queued_ble_scan_uses_current_path_for_the_registered_radio(self):
+        radio_address = '11:22:33:44:55:66'
+        self.fleet.register({'address': ADDRESS, 'controller': '/org/bluez/hci0',
+                             'controllerAddress': radio_address, 'name': 'EVO'})
+        resolve = self.worker.bluetooth.scan_controller = AsyncMock(return_value='/org/bluez/hci1')
+        device = SimpleNamespace(address=ADDRESS)
+        session = SimpleNamespace(device_cache={}, connect=AsyncMock())
+        with (patch('core.scan_worker.sys.platform', 'linux'),
+              patch('bleak.BleakScanner.find_device_by_address', new=AsyncMock(return_value=device)) as discover):
+            await self.worker.session_for(session, self.scanner)
+        resolve.assert_awaited_once_with('/org/bluez/hci0', radio_address)
+        discover.assert_awaited_once_with(ADDRESS, timeout=10, bluez={'adapter': 'hci1'})
+        self.assertIs(session.device_cache[ADDRESS], device)
+        session.connect.assert_awaited_once()
+
     def simulate(self, vin, *, fail_after_verify=False):
         self.manual.read_vin = AsyncMock(return_value=vin)
 

@@ -218,6 +218,20 @@ class Bluetooth:
             self.objects.pop(path, None)
         return {'reset': True}
 
+    async def scan_controller(self, path, address=None):
+        async with self.lock:
+            await self.refresh()
+            if address:
+                for controller, interfaces in self.objects.items():
+                    if (interfaces.get(ADAPTER, {}).get('Address') or '').upper() == address.upper():
+                        return controller
+            else:
+                controller = path or self.controller
+                if ADAPTER in self.objects.get(controller, {}):
+                    return controller
+        raise ValueError('The scanner’s saved Pi Bluetooth radio is unavailable. In Adapter & vehicle, '
+                         'select a powered radio, discover the receiver, and use Connect & scan.')
+
     async def pair(self, path):
         try:
             if not self.objects[path][DEVICE].get('Paired'):

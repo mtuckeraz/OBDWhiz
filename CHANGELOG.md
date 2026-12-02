@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2
+
+- Resolve queued scans by the registered Bluetooth radio's hardware address when Linux changes its controller number.
+
 ## 0.7.1
 
 - Retry BLE discovery on the selected radio when BlueZ tries a Classic profile or times out.

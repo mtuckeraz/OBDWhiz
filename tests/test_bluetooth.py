@@ -71,6 +71,16 @@ class BluetoothTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(RECEIVER, manager.objects)
         self.assertIn(other_device, manager.objects)
 
+    async def test_scan_controller_follows_hardware_address_when_hci_numbers_change(self):
+        manager = self.manager()
+        radio_address = '11:22:33:44:55:66'
+        other_radio = '/org/bluez/hci1'
+        manager.objects[other_radio] = {ADAPTER: {'Address': radio_address}}
+        self.assertEqual(await manager.scan_controller(RADIO, radio_address), other_radio)
+        self.assertEqual(await manager.scan_controller(None), RADIO)
+        with self.assertRaisesRegex(ValueError, 'saved Pi Bluetooth radio is unavailable'):
+            await manager.scan_controller(RADIO, '12:22:33:44:55:66')
+
     async def test_pin_and_confirmation_are_answered_from_web_prompts(self):
         manager = self.manager()
         manager.target = RECEIVER
