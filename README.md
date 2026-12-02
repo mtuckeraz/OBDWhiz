@@ -205,7 +205,7 @@ Historical Windows testing verified real scans, VIN grouping and live polling on
 
 ## Saved vehicles and VINs
 
-The **Vehicles** panel on Overview shows the five latest vehicle scans, newest first. A VIN identifies one vehicle, and the **Scan session** selector opens its previous scans with newer sessions first. Cars with the same make/model but different VINs remain separate. Scans without a VIN are not automatically merged.
+The **Vehicles** panel on Overview shows the five most recently scanned vehicles, with the last scan time on each card. Select a vehicle to open its latest scan, or use **Scan session** to open an earlier scan. A VIN identifies one vehicle. Cars with the same make/model but different VINs remain separate. Scans without a VIN are not automatically merged.
 
 Mode 09 PID 02 captures the VIN automatically on supported CAN vehicles. The full VIN is stored in SQLite and JSON exports, and displayed on vehicle cards and scan details. Imported VINs are normalized to uppercase and validated as 17 letters/digits excluding I, O and Q. VINs remain local and are omitted from AI requests.
 

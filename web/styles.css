@@ -67,8 +67,9 @@ fieldset { min-inline-size: 0; }
 pre { max-width: 100%; }
 .device { gap: 10px; padding: 10px; }
 .login-brand { margin-bottom: 16px; }
-.scan-row { gap: 4px; padding: 11px 10px; }
-.scan-row .row-meta > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.scan-row { gap: 2px; min-height: 44px; padding: 7px 9px; }
+.scan-row .row-meta strong { color: var(--text); }
+.scan-row .vehicle-vin { font-size: .7rem; line-height: 1.35; }
 .sidebar {
   background: #141a16;
   padding-top: 30px;

@@ -45,8 +45,8 @@
         <path d="M9 17h1m4 0h1"/>
       </svg>Scanner Inventory
     </button>
-    <button data-view="special" class="nav" aria-label="Special Functions"><svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3v8m0 4v6m6-18v4m0 4v10M6 11h6v4H6zM12 7h6v4h-6z"/></svg> Special Functions</button>
-    <button data-view="library" class="nav"><span>▤</span> OEM reference library</button>
+    <button data-view="special" class="nav" data-admin-only aria-label="Special Functions"><svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3v8m0 4v6m6-18v4m0 4v10M6 11h6v4H6zM12 7h6v4h-6z"/></svg> Special Functions</button>
+    <button data-view="library" class="nav" data-admin-only><span>▤</span> OEM reference library</button>
     <button data-view="notifications" class="nav" data-admin-only aria-label="Notifications"><svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg> Notifications</button>
     <button data-view="setup" class="nav"><span>◈</span> Setup</button>
   </nav>
@@ -58,7 +58,7 @@
 <section id="workspace" class="view active">
   <div class="page-title overview-heading"><div><h1>Diagnostic overview</h1><p class="muted">Review your latest vehicle scans or connect an adapter to start a new one.</p></div><div class="actions"><button class="button secondary" id="import-scan">Import scan</button><button class="button primary" data-view="connection">Connect adapter</button></div></div>
   <div class="stats"><article><span>SAVED VEHICLES</span><strong id="vehicle-count">0</strong><p id="session-count">Stored on the Pi</p></article><article><span>ADAPTER</span><strong id="adapter-summary">Offline</strong><p id="adapter-detail">Carista EVO · direct Bluetooth</p></article><article><span>AI RESEARCH</span><strong id="ai-summary">Not configured</strong><p>Cited causes & diagnostic checks</p></article></div>
-  <div class="work-grid"><section class="panel history"><div class="panel-heading"><h2>Vehicles</h2><span class="muted small">Latest 5 scans</span></div><div id="scan-list"></div></section>
+  <div class="work-grid"><section class="panel history"><div class="panel-heading"><h2>Vehicles</h2><span class="muted small">Recently scanned</span></div><div id="scan-list"></div></section>
     <section class="panel detail"><div id="scan-detail"><div class="empty hero-empty"><div class="scan-symbol" aria-hidden="true">⌁</div><h2>No diagnostic scan selected</h2><p>Connect an OBD reader to capture fault codes and live data, or import a scan from another tool.</p><button class="button primary" data-view="connection">Set up a vehicle</button></div></div></section></div>
 </section>
 <section id="scanners" class="view">
@@ -121,7 +121,7 @@
   </form><p class="muted small spaced">Saving details updates scan labels for the same VIN. An entered VIN is checked against the connected vehicle before a scan is saved.</p>
   <div class="notice"><strong>Standard OBD-II coverage</strong><p>Reads stored, pending and permanent emissions codes, VIN, monitor status and frame-zero evidence where supported. ABS, airbag, body and other manufacturer modules need verified vehicle-specific support or an imported scan.</p></div></section></div>
 </section>
-<section id="special" class="view">
+<section id="special" class="view" data-admin-only>
   <div class="page-title"><div><h1>Special Functions</h1><p class="muted">Verify the vehicle before starting an OEM service operation.</p></div></div>
   <div class="two-col">
     <form id="special-form" class="panel">
@@ -137,7 +137,7 @@
     </section>
   </div>
 </section>
-<section id="library" class="view">
+<section id="library" class="view" data-admin-only>
   <div class="page-title"><div><h1>DTC reference library</h1><p class="muted">Search generic OBD-II codes and manufacturer references by code, make, model, or description.</p></div></div>
   <section class="panel"><div class="panel-heading"><h2>Code catalog</h2><span id="definition-count" class="badge" role="status"></span></div>
   <form id="definition-search"><label>Search codes<input name="query" maxlength="100" placeholder="P0420, Ferrari 488, or oil pressure"></label><button class="button secondary">Search</button></form>
@@ -166,7 +166,7 @@
 BMW,750e,2025,2026,DME,P0300,"Misfire detected, multiple cylinders",https://manufacturer.example/service-reference,"Document ID, revision and page"</pre></details></section>
   <section class="panel spaced"><h2>Bring in an OEM scan</h2><p class="muted">Use JSON exports in the ProActive schema, including manually transcribed results from a licensed manufacturer tool. Raw OEM / UDS codes and module names are preserved. Other vendor file formats need conversion first.</p><button class="button secondary" id="scan-format-button">Show scan JSON format</button><pre id="scan-format" hidden></pre></section>
 </section>
-<section id="notifications" class="view">
+<section id="notifications" class="view" data-admin-only>
   <div class="page-title"><div><h1>Notifications</h1><p class="muted">Email an alert when every code in a rule appears in the same live scan.</p></div></div>
   <div class="two-col" data-admin-only>
     <section class="panel">

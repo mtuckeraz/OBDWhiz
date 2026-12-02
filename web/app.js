@@ -48,7 +48,7 @@ function signedIn(session) {
   $('#sign-out').hidden = !session.required;
   revealCurrentTab();
   if(location.hash==='#setup/fleet')$('#fleet').scrollIntoView({block:'start'});
-  if(session.user?.role==='user' && state.view==='notifications')view('workspace');
+  if(!canOpenView(state.view))view('workspace');
 }
 
 async function submitAccountForm(event, route, errorId) {
@@ -96,12 +96,15 @@ function revealCurrentTab() {
     navigation.scrollLeft = activeTab.offsetLeft - (navigation.clientWidth - activeTab.offsetWidth) / 2;
   }
 }
+function canOpenView(name) {
+  return state.user?.role !== 'user' || !document.getElementById(name)?.hasAttribute('data-admin-only');
+}
 function view(name) {
   const [page, target] = name.split('/');
   const fleetSetup = page === 'fleet' || (page === 'setup' && target === 'fleet');
   const returnToSetup = !fleetSetup && page === 'setup' && location.hash === '#setup/fleet';
   name = fleetSetup ? 'setup' : document.getElementById(page)?.classList.contains('view') ? page : 'workspace';
-  if(name==='notifications' && state.user?.role==='user')name='workspace';
+  if(!canOpenView(name))name='workspace';
   const pageChanged = state.view !== name;
   state.viewTarget = ['scanners', 'dossiers'].includes(name) && /^[0-9a-f-]{36}$/.test(target || '') ? target : null;
   state.view=name; $$('.view').forEach(el=>el.classList.toggle('active',el.id===name));
@@ -275,20 +278,29 @@ $('#bluetooth-power').addEventListener('click',e=>action(e.target,async()=>{cons
 $('#pairing-form').addEventListener('submit',async e=>{e.preventDefault();const p=state.bluetooth?.pairing.prompt;if(!p)return;try{await api('/bluetooth/answer',{promptId:p.id,value:p.kind==='confirm'?true:$('#pairing-input').value});$('#pairing-input').value='';await refresh();}catch(error){toast(error.message,true);}});
 $('#pair-cancel').addEventListener('click',async()=>{try{await api('/bluetooth/cancel',{});await refresh();}catch(error){toast(error.message,true);}});
 function renderHistory() {
-  const recent=state.scans.filter(scan=>!scan.demo)
-    .sort((a,b)=>b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)).slice(0,5);
+  const recent = state.vehicles.filter(group => !group.demo)
+    .sort((a,b) => b.lastScanAt.localeCompare(a.lastScanAt) || b.latestScanId.localeCompare(a.latestScanId))
+    .slice(0,5)
+    .map(group => ({
+      vehicle: group.vehicle,
+      vin: group.vin,
+      scan: group.scans[0],
+      selected: group.scans.some(scan => scan.id === state.selected?.id)
+    }));
   const list=$('#scan-list');
-  const signature=JSON.stringify([recent.map(s=>[s.id,s.vehicle,s.vin,s.createdAt,s.codes.length,s.odometerMiles]),state.selected?.id]);
+  const signature = JSON.stringify(recent.map(({vehicle, vin, scan, selected}) =>
+    [vehicle, vin, scan.id, scan.createdAt, scan.codes.length, scan.odometerMiles, selected]));
   if(list.dataset.signature===signature)return;
   list.dataset.signature=signature;
-  list.innerHTML=recent.map(s=>{
-    const vehicle=s.vehicle, codeCount=s.codes.length;
-    return `<button type="button" class="scan-row ${s.id===state.selected?.id?'selected':''}" data-scan="${E(s.id)}">
-      <strong>${E(vehicle.make || 'Unknown make')} ${E(vehicle.model || '')}</strong>
-      <span class="muted small">${E([vehicle.year,vehicle.trim,vehicle.drivetrain].filter(Boolean).join(' · '))}</span>
-      <span class="vehicle-vin">${s.vin?'VIN · '+E(s.vin):'VIN not captured'}</span>
-      <span class="row-meta"><span><time datetime="${E(s.createdAt)}">${E(fleetDate(s.createdAt))}</time><br>${E(mileage(s))}</span>
-        <span class="badge ${codeCount?'amber':'neutral'}">${codeCount} CODE${codeCount===1?'':'S'}</span></span></button>`;
+  list.innerHTML = recent.map(({vehicle, vin, scan, selected}) => {
+    const codeCount = scan.codes.length;
+    const title = [vehicle.year, vehicle.make || 'Unknown make', vehicle.model].filter(Boolean).join(' ');
+    return `<button type="button" class="scan-row ${selected?'selected':''}" data-scan="${E(scan.id)}">
+      <span class="row-meta"><strong>${E(title)}</strong>
+        <span class="badge ${codeCount?'amber':'neutral'}">${codeCount} CODE${codeCount===1?'':'S'}</span></span>
+      <span class="vehicle-vin">${vin?'VIN · '+E(vin):'VIN not captured'}</span>
+      <span class="muted small">Last scan <time datetime="${E(scan.createdAt)}" title="${E(fleetDate(scan.createdAt))}">${E(date(scan.createdAt))}</time>
+        ${Number.isFinite(scan.odometerMiles) ? ' · ' + E(mileage(scan)) : ''}</span></button>`;
   }).join('') || '<div class="empty"><p>No saved scans yet.</p></div>';
 }
 function fillVehicle(vehicle,vin='') {
