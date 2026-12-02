@@ -156,6 +156,15 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
         async with fleet.link_lock:
             return await adapter.disconnect()
 
+    async def reset_bluetooth_device(spec):
+        async with fleet.link_lock:
+            address = spec.get('id')
+            if adapter.state['connected'] and adapter.connection_address == address:
+                raise ValueError('Disconnect this reader before resetting its Bluetooth entry.')
+            result = await bluetooth.reset_device(address, spec.get('controller'))
+            adapter.device_cache.pop(address, None)
+            return result
+
     async def initialize(spec):
         async with fleet.link_lock:
             state = await adapter.initialize(spec)
@@ -251,7 +260,8 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                 return False
             path = urlparse(self.path).path
             self.user = access.identity(self.headers.get('Cookie')) if access else None
-            repository = path in ('/api/storage', '/api/special-functions', '/api/system') or path.startswith(
+            repository = path in ('/api/storage', '/api/special-functions', '/api/system',
+                                  '/api/bluetooth/reset-device') or path.startswith(
                 ('/api/dossiers', '/api/media/', '/api/staff', '/api/adapters', '/api/scan-jobs'))
             requires_login = repository or (access and path.startswith('/api/') and path not in ('/api/login', '/api/session'))
             if requires_login and not self.user:
@@ -271,7 +281,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                 return False
             if self.user and self.user['role'] == 'user' and write and (
                     path.startswith(('/api/vehicles/', '/api/definitions/')) or path in ('/api/fleet/settings', '/api/fleet/remove',
-                        '/api/fleet/readers', '/api/bluetooth/power', '/api/definitions')):
+                        '/api/fleet/readers', '/api/bluetooth/power', '/api/bluetooth/reset-device', '/api/definitions')):
                 self.json({'error': 'An administrator account is required.'}, 403)
                 return False
             return True
@@ -595,6 +605,8 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                     if adapter.state['connected']:
                         raise ValueError('Disconnect the receiver before pairing.')
                     return self.json(run(pair_reader(body.get('id'))))
+                if path == '/api/bluetooth/reset-device':
+                    return self.json(run(reset_bluetooth_device(body)))
                 if path == '/api/bluetooth/answer':
                     return self.json(run(bluetooth.answer(body.get('promptId'), body.get('value'))))
                 if path == '/api/bluetooth/cancel':
@@ -648,7 +660,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                 if match:
                     return self.json(research.start(match[1]))
                 self.json({'error': 'Not found.'}, 404)
-            except (ValueError, LookupError, KeyError, TypeError) as exc:
+            except (ValueError, LookupError, KeyError, TypeError, ConnectionError) as exc:
                 self.json({'error': str(exc)}, 400)
             except ModuleNotFoundError:
                 self.json({'error': f'Bluetooth libraries are missing. {INSTALL_HINT}'}, 503)

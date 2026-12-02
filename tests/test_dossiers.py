@@ -91,6 +91,7 @@ class DossierTests(unittest.TestCase):
         user = self.change_password(self.login('user', '123456'), 'example-user-passphrase')
         path = '/api/adapters/' + scanner['id']
         self.assertEqual(self.request('/api/system', {'action': 'reboot'}, user)[0], 403)
+        self.assertEqual(self.request('/api/bluetooth/reset-device', {'id': scanner['address']}, user)[0], 403)
         self.assertEqual(self.request(path, cookie=user, method='DELETE')[0], 403)
         self.assertEqual(self.request(path, cookie=self.admin, method='DELETE')[0], 200)
         self.assertEqual(self.api('/api/adapters'), [])

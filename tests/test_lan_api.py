@@ -59,6 +59,7 @@ class LanApiTests(unittest.TestCase):
         for path, body in [('/api/status', None), ('/api/scans', None), ('/api/bluetooth', None),
                            ('/api/fleet', None), ('/api/fleet/events', None), ('/api/fleet/settings', {'enabled': False}),
                            ('/api/bluetooth/pair', {'id': 'address'}),
+                           ('/api/bluetooth/reset-device', {'id': 'address'}),
                            ('/api/bluetooth/answer', {'promptId': 'fake', 'value': '1234'}),
                            ('/api/connect', {}), ('/api/settings', {}), ('/api/smtp', None),
                            ('/api/system', None), ('/api/system', {'action': 'reboot'}),

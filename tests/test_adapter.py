@@ -14,6 +14,24 @@ class FakeClient:
 
 
 class AdapterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_classic_profile_error_and_timeout_retry_ble_on_selected_radio(self):
+        address = 'AA:BB:CC:DD:EE:FF'
+        device = SimpleNamespace(address=address, details={'path': '/org/bluez/hci1/dev_AA_BB_CC_DD_EE_FF'})
+        fresh = SimpleNamespace(address=address, details=device.details)
+        error = RuntimeError('[org.bluez.Error.NotAvailable] br-connection-profile-unavailable')
+        for initial in (error, TimeoutError()):
+            with self.subTest(error=type(initial).__name__):
+                first = SimpleNamespace(connect=AsyncMock(side_effect=initial), disconnect=AsyncMock())
+                second = SimpleNamespace(connect=AsyncMock(), disconnect=AsyncMock())
+                adapter = Adapter(lambda s: s, lambda *a: None)
+                with patch('bleak.BleakClient', side_effect=[first, second]) as clients, \
+                        patch('bleak.BleakScanner.find_device_by_address', new=AsyncMock(return_value=fresh)) as discovery, \
+                        patch('core.adapter.sys.platform', 'linux'):
+                    self.assertIs(await adapter.connect_ble(device), fresh)
+                discovery.assert_awaited_once_with(address, timeout=8, bluez={'adapter': 'hci1'})
+                self.assertEqual(clients.call_args.kwargs['bluez'], {'adapter': 'hci1'})
+                first.disconnect.assert_awaited_once()
+
     async def test_transient_bluez_failure_refreshes_the_device_on_the_same_radio(self):
         address = 'AA:BB:CC:DD:EE:FF'
         device = SimpleNamespace(address=address, details={'path': '/org/bluez/hci1/dev_AA_BB_CC_DD_EE_FF'})

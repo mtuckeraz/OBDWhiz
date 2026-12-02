@@ -71,15 +71,32 @@ class Adapter:
                 return device
             except Exception as exc:
                 await self._close()
-                transient = any(text in str(exc).lower() for text in (
-                    'inprogress', 'doesnotexist', 'not found', 'le-connection-abort-by-local', 'connection timed out'))
-                if attempt or sys.platform != 'linux' or not transient:
+                message = str(exc).lower()
+                classic = any(code in message for code in ('br-connection-profile-unavailable', 'bredr.profileunavailable'))
+                timed_out = isinstance(exc, TimeoutError)
+                if attempt or sys.platform != 'linux':
+                    if classic:
+                        raise ConnectionError('BlueZ is using a Classic Bluetooth profile for this reader. '
+                                              'Reset its Bluetooth entry on the selected radio, discover it again, '
+                                              'then use Connect & scan.') from exc
+                    if timed_out:
+                        raise ConnectionError('The Bluetooth connection timed out. Check that the reader is powered '
+                                              'and nearby, and close other apps using it.') from exc
                     raise
-                # A failed bond or another radio can invalidate cached BlueZ paths.
-                # Re-discover on the same radio instead of reconnecting a stale object.
-                fresh = await BleakScanner.find_device_by_address(device.address, timeout=8, **options)
+                transient = classic or timed_out or any(text in message for text in (
+                    'inprogress', 'doesnotexist', 'not found', 'le-connection-abort-by-local', 'connection timed out'))
+                if not transient:
+                    raise
+                # A fresh LE advertisement lets BlueZ distinguish an active BLE reader from a cached Classic entry.
+                try:
+                    fresh = await BleakScanner.find_device_by_address(device.address, timeout=8, **options)
+                except TimeoutError:
+                    fresh = None
                 if fresh is None:
-                    raise ConnectionError('Carista is not currently advertising on this Pi radio. Check range, power and other apps.') from exc
+                    hint = (' If it shares a cached entry, reset the Bluetooth entry for this reader and try again.'
+                            if classic else '')
+                    raise ConnectionError('The reader is not broadcasting BLE on this Pi radio. '
+                                          'Check range, power and other apps.' + hint) from exc
                 device = fresh
                 self.device_cache[device.address] = device
 

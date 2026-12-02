@@ -201,7 +201,8 @@ function renderDevices() {
       ${d.uuids?.length?`<details><summary>Advertised services</summary><p>${d.uuids.map(E).join('<br>')}</p></details>`:''}
       </div><div class="receiver-actions">
       ${state.bluetooth?.available&&d.transport==='ble'?`<button class="button secondary" data-admin-only data-fleet="${i}" ${disabled?'disabled':''}>Add to fleet</button>
-      <button class="button secondary" data-pair="${i}" ${disabled?'disabled':''}>Pair (optional)</button>`:''}
+      <button class="button secondary" data-pair="${i}" ${disabled?'disabled':''}>Pair (optional)</button>
+      ${(d.paired || d.trusted || d.hint?.startsWith('Carista')) ? `<button class="text-button" data-admin-only data-reset-bt="${i}" ${disabled?'disabled':''}>Reset Bluetooth entry</button>` : ''}`:''}
       <button class="button secondary" data-device="${i}" ${disabled?'disabled':''}>Connect & scan</button></div></div>`;
   }).join('')||'<p class="muted">Discover nearby receivers, then choose your own OBD adapter.</p>';
 }
@@ -398,8 +399,14 @@ $('#discover').addEventListener('click',e=>action(e.target,async()=>{
   $('#discovery-note').textContent=result.warning || `${result.devices.length} receiver(s) found. Assigned readers show their vehicle. Match new readers by Bluetooth name and address.`;
   renderDevices();
 }));
-$('#device-list').addEventListener('click',e=>{const b=e.target.closest('[data-device],[data-pair],[data-fleet]');if(!b)return;action(b,async()=>{
-  const d=state.devices[Number(b.dataset.device??b.dataset.pair??b.dataset.fleet)];
+$('#device-list').addEventListener('click',e=>{const b=e.target.closest('[data-device],[data-pair],[data-fleet],[data-reset-bt]');if(!b)return;action(b,async()=>{
+  const d=state.devices[Number(b.dataset.device??b.dataset.pair??b.dataset.fleet??b.dataset.resetBt)];
+  if(b.hasAttribute('data-reset-bt')){
+    if(!window.confirm('Reset the Bluetooth entry for '+d.name+' ('+d.id+')? This clears its pairing on the selected radio.'))return;
+    await api('/bluetooth/reset-device',{id:d.id,controller:$('#bluetooth-controller').value});
+    $('#discovery-note').textContent='Bluetooth entry reset. Discover receivers again, then choose Connect & scan.';
+    return;
+  }
   if(b.hasAttribute('data-fleet')){await api('/fleet/readers',{address:d.id,controller:state.bluetooth.controller,name:d.name,label:d.name});toast('Reader added. The Pi will connect, scan and save dated files automatically.');view('fleet');return;}
   if(b.hasAttribute('data-pair')){await api('/bluetooth/pair',{id:d.id});toast('Pairing started. Complete any PIN or confirmation below.');}
   else {await api('/connect',{...d,baud:Number($('#baud').value)});toast('Receiver connected. Code scanning and dated diagnostic files are automatic.');}

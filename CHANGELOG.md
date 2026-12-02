@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- Retry BLE discovery on the selected radio when BlueZ tries a Classic profile or times out.
+- Let administrators reset one receiver's Bluetooth entry from discovery while retaining its inventory and scan history.
+
 ## 0.7.0
 
 - Added administrator controls for rebooting the Pi and applying GitHub updates.

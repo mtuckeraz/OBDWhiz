@@ -56,6 +56,21 @@ class BluetoothTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, 'Discover receivers'):
             manager.device_path('11:22:33:44:55:66')
 
+    async def test_reset_entry_only_on_current_radio(self):
+        manager = self.manager()
+        manager.call = AsyncMock()
+        other_radio = '/org/bluez/hci1'
+        other_device = other_radio + '/dev_AA_BB_CC_DD_EE_FF'
+        manager.objects[other_radio] = {ADAPTER: {'Powered': True}}
+        manager.objects[other_device] = {DEVICE: {'Address': ADDRESS, 'Adapter': other_radio}}
+        with self.assertRaisesRegex(ValueError, 'selected Pi radio'):
+            await manager.reset_device(ADDRESS, other_radio)
+        manager.call.assert_not_awaited()
+        self.assertEqual(await manager.reset_device(ADDRESS, RADIO), {'reset': True})
+        manager.call.assert_awaited_once_with(RADIO, ADAPTER, 'RemoveDevice', 'o', [RECEIVER])
+        self.assertNotIn(RECEIVER, manager.objects)
+        self.assertIn(other_device, manager.objects)
+
     async def test_pin_and_confirmation_are_answered_from_web_prompts(self):
         manager = self.manager()
         manager.target = RECEIVER

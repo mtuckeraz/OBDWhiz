@@ -205,6 +205,19 @@ class Bluetooth:
             self.task = asyncio.create_task(self.pair(path))
         return dict(self.state)
 
+    async def reset_device(self, address, controller):
+        if self.task and not self.task.done():
+            raise ValueError('Finish or cancel pairing first.')
+        async with self.lock:
+            await self.refresh()
+            # Scope the request to the radio the browser displayed with the device.
+            if not controller or controller != self.controller:
+                raise ValueError('Discover the receiver again on the selected Pi radio.')
+            path = self.device_path(address)
+            await self.call(controller, ADAPTER, 'RemoveDevice', 'o', [path])
+            self.objects.pop(path, None)
+        return {'reset': True}
+
     async def pair(self, path):
         try:
             if not self.objects[path][DEVICE].get('Paired'):
