@@ -4,7 +4,7 @@ Use the existing Pi installer or Windows launcher. Install requirements after up
 
 ## USB storage on Raspberry Pi
 
-Mount a USB SSD to a fixed path such as `/mnt/proactive-data`. Use its filesystem UUID in `/etc/fstab` so the same drive is mounted after a reboot. An ext4 filesystem works with the Pi's Linux file permissions. Give the account that runs ProActive write access to its data directory.
+Mount a USB SSD or flash drive to a fixed path such as `/mnt/proactive-data`. Use its filesystem UUID in `/etc/fstab` so the same drive is mounted after a reboot. ProActive supports mounted ext4, XFS, Btrfs, F2FS, and exFAT volumes. Give the ProActive service account write access to the data directory. For a dedicated exFAT drive, use the service account's numeric `uid` and `gid` with `fmask=0177,dmask=0077` to keep data private on the Pi. Keep the drive mounted while the service is using it.
 
 Sign in as an administrator and open **Setup → Storage**. Select the drive, then choose **Move storage and restart**. ProActive copies the database, diagnostic files, and media into a new directory on the selected drive and keeps the previous copy. The dialog shows the active paths after you sign back in. Reinstall the generated unit with `bash install-pi.sh --service` if an older unit was explicitly tied to a different drive.
 

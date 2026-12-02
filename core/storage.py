@@ -34,7 +34,7 @@ class Storage:
             staged.replace(self.control)
 
     def volumes(self):
-        command = ['findmnt', '--json', '--list', '--types', 'ext4,xfs,btrfs,f2fs',
+        command = ['findmnt', '--json', '--list', '--types', 'ext4,xfs,btrfs,f2fs,exfat',
                    '--output', 'TARGET,UUID']
         result = subprocess.run(command, capture_output=True, text=True, timeout=5)
         mounted = (json.loads(result.stdout).get('filesystems') or []) if result.stdout else []

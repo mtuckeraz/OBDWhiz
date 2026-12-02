@@ -1,6 +1,8 @@
 from contextlib import closing
+import json
 from pathlib import Path
 import sqlite3
+from subprocess import CompletedProcess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -32,6 +34,16 @@ class StorageTests(unittest.TestCase):
         (self.local / 'media' / 'photo').write_bytes(b'photo')
         (self.local / 'diagnostics').mkdir()
         (self.local / 'diagnostics' / 'scan.json').write_text('{}', encoding='utf-8')
+
+    def test_exfat_mount_is_selectable(self):
+        storage = Storage(self.local.parent, {})
+        mounts = {'filesystems': [{'target': str(self.external), 'uuid': '1234-ABCD'}]}
+        with patch('core.storage.subprocess.run', return_value=CompletedProcess([], 0, json.dumps(mounts))) as run:
+            status = storage.overview()
+        options = run.call_args.args[0]
+        self.assertIn('exfat', options[options.index('--types') + 1].split(','))
+        self.assertEqual(status['drives'][1]['id'], f'1234-ABCD:{self.external}')
+        self.assertTrue(status['drives'][1]['writable'])
 
     def test_move_keeps_original_and_requires_selected_drive_on_restart(self):
         self.storage.request('usb')
