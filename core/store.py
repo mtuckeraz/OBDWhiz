@@ -299,11 +299,12 @@ class Store:
                 json_extract(data,'$.vin'),json_extract(data,'$.demo'),json_extract(data,'$.source'),
                 json_extract(data,'$.codes'),json_extract(data,'$.scope'),json_extract(data,'$.research'),
                 json_extract(data,'$.scanStatus'),json_extract(data,'$.diagnosticFile'),json_extract(data,'$.automation'),
+                json_extract(data,'$.odometerMiles'),
                 ''' + ('total' if recent_per_vehicle else '1') + f' FROM {source}{suffix} ORDER BY created DESC,id DESC', parameters).fetchall()
         return [{'id': r[0], 'createdAt': r[1], 'vehicle': json.loads(r[2]), 'vin': r[3], 'demo': bool(r[4]),
                  'source': r[5], 'codes': json.loads(r[6]), 'scope': r[7], 'research': json.loads(r[8]) if r[8] else None,
                  'scanStatus': r[9], 'diagnosticFile': r[10], 'automation': json.loads(r[11]) if r[11] else None,
-                 'totalScanCount': r[12]}
+                 'odometerMiles': r[12], 'totalScanCount': r[13]}
                 for r in rows]
 
     def list(self):
@@ -522,6 +523,9 @@ def validate_scan(data):
                 raise ValueError(f'Invalid reading {key}.')
     if 'demo' in data and not isinstance(data['demo'], bool):
         raise ValueError('demo must be true or false.')
+    miles = data.get('odometerMiles')
+    if miles is not None and (type(miles) not in (int, float) or not 0 <= miles <= 267_000_000):
+        raise ValueError('Odometer mileage must be a nonnegative number in miles.')
     for key in ('scope', 'source'):
         if key in data and (not isinstance(data[key], str) or len(data[key]) > 6000):
             raise ValueError(f'Invalid {key}.')

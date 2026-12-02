@@ -28,6 +28,7 @@ PIDS = {
     '46': ('Ambient temperature', '°C', 1, lambda b: b[0] - 40),
     '5B': ('Hybrid battery remaining life · PID 5B', '%', 1, lambda b: b[0] * 100 / 255),
     '5C': ('Engine oil temperature', '°C', 1, lambda b: b[0] - 40),
+    'A6': ('Odometer', 'km', 4, lambda b: int.from_bytes(bytes(b[:4]), 'big') / 10),
 }
 
 

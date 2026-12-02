@@ -27,7 +27,9 @@ def photo(format, metadata=True):
     exif = Image.Exif()
     if metadata:
         ratio = TiffImagePlugin.IFDRational
-        exif[34665] = {36867: '2026:11:23 16:22:10', 36881: '-07:00'}
+        exif[271] = 'Test camera make'
+        exif[272] = 'Test camera model'
+        exif[34665] = {36867: '2026:11:23 16:22:10', 36881: '-07:00', 33434: ratio(1, 125), 34855: 200}
         exif[34853] = {1: 'N', 2: (ratio(33), ratio(30), ratio(0)),
                        3: 'W', 4: (ratio(111), ratio(54), ratio(0))}
     image.save(output, format, exif=exif.tobytes())
@@ -261,6 +263,8 @@ class DossierTests(unittest.TestCase):
             item = self.upload(v, original, f'café-{index}.{extension}', visitId=visit['id'],
                                uploadLocation={'latitude': 40, 'longitude': -70, 'accuracy': 9})
             self.assertEqual(item['capturedAt'], '2026-11-23T16:22:10-07:00')
+            self.assertEqual(item['exifDetails']['Camera model'], 'Test camera model')
+            self.assertEqual(item['exifDetails']['Exposure time'], '1/125 s')
             self.assertNotEqual(item['uploadedAt'], item['capturedAt'])
             self.assertAlmostEqual(item['captureLocation']['latitude'], 33.5)
             self.assertEqual(item['uploadLocation']['latitude'], 40)
@@ -270,12 +274,18 @@ class DossierTests(unittest.TestCase):
             self.assertFalse(Image.open(io.BytesIO(preview)).getexif())
             photos.append(item)
         self.assertTrue(photos[-1]['duplicate'])
+        historical = photos[0]['id']
+        with self.store.lock, self.store.db:
+            self.store.db.execute("UPDATE dossier_media SET metadata=json_remove(metadata,'$.exifDetails') WHERE id=?",
+                                  (historical,))
+        self.assertEqual(self.api('/api/media/' + historical + '/exif')['ISO'], '200')
         self.upload(v, b'Example document', 'service.txt', kind='document')
         self.upload(v, b'not an image', expected=400)
         self.upload(v, photo('PNG', metadata=False), 'plain.png', visitId='wrong-vehicle', expected=400)
         untagged = self.upload(v, photo('PNG', metadata=False), 'plain.png')
         self.assertTrue(untagged['captureGpsMissing'])
         self.assertIsNone(untagged['capturedAt'])
+        self.assertEqual(untagged['exifDetails'], {})
         self.assertEqual(len(self.api('/api/dossiers/' + v['id'])['media']), 22)
         snapshot = backup(self.data, self.root / 'private-media', self.root / 'backups')
         verify(snapshot)

@@ -6,6 +6,9 @@ const escapeHTML = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;'
 const E = escapeHTML;
 const date = (v) => v ? new Date(v).toLocaleString(undefined, {dateStyle:'medium', timeStyle:'short'}) : '';
 const fleetDate = (v) => v ? new Date(v).toLocaleString(undefined, {year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',timeZoneName:'short'}) : '';
+const mileage = (scan) => Number.isFinite(scan.odometerMiles) && scan.odometerMiles >= 0
+  ? scan.odometerMiles.toLocaleString(undefined, {maximumFractionDigits:1}) + ' mi' : 'Mileage unavailable';
+const scanDescription = (scan) => fleetDate(scan.createdAt) + ' · ' + mileage(scan);
 const safeURL = (v) => {try {const u = new URL(v); return ['http:','https:'].includes(u.protocol) ? u.href : '#';} catch {return '#';}};
 let toastTimer, refreshRunning = false;
 let lastHistoryRefresh = 0, lastFleetRefresh = 0;
@@ -275,7 +278,7 @@ function renderHistory() {
   const recent=state.scans.filter(scan=>!scan.demo)
     .sort((a,b)=>b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)).slice(0,5);
   const list=$('#scan-list');
-  const signature=JSON.stringify([recent.map(s=>[s.id,s.vehicle,s.vin,s.createdAt,s.codes.length]),state.selected?.id]);
+  const signature=JSON.stringify([recent.map(s=>[s.id,s.vehicle,s.vin,s.createdAt,s.codes.length,s.odometerMiles]),state.selected?.id]);
   if(list.dataset.signature===signature)return;
   list.dataset.signature=signature;
   list.innerHTML=recent.map(s=>{
@@ -284,7 +287,7 @@ function renderHistory() {
       <strong>${E(vehicle.make || 'Unknown make')} ${E(vehicle.model || '')}</strong>
       <span class="muted small">${E([vehicle.year,vehicle.trim,vehicle.drivetrain].filter(Boolean).join(' · '))}</span>
       <span class="vehicle-vin">${s.vin?'VIN · '+E(s.vin):'VIN not captured'}</span>
-      <span class="row-meta"><time datetime="${E(s.createdAt)}">${E(fleetDate(s.createdAt))}</time>
+      <span class="row-meta"><span><time datetime="${E(s.createdAt)}">${E(fleetDate(s.createdAt))}</time><br>${E(mileage(s))}</span>
         <span class="badge ${codeCount?'amber':'neutral'}">${codeCount} CODE${codeCount===1?'':'S'}</span></span></button>`;
   }).join('') || '<div class="empty"><p>No saved scans yet.</p></div>';
 }
@@ -326,14 +329,14 @@ function renderScan() {
   const citations=[...new Map((r.citations||[]).filter(c=>safeURL(c.url)!=='#').map(c=>[c.url,c])).values()];
   $('#scan-detail').innerHTML=`
     <div class="detail-title"><div><p class="eyebrow">${s.demo?'DEMONSTRATION':'DIAGNOSTIC SESSION'}</p>
-      <h2>${E(v.make)} ${E(v.model)}</h2><p>${E([v.year,v.trim,v.drivetrain,v.engine].filter(Boolean).join(' · '))}<br>${E(date(s.createdAt))}</p>
+      <h2>${E(v.make)} ${E(v.model)}</h2><p>${E([v.year,v.trim,v.drivetrain,v.engine].filter(Boolean).join(' · '))}<br>${E(scanDescription(s))}</p>
     </div><div class="actions">${!s.demo?'<button class="button secondary" id="edit-vehicle">Edit vehicle</button>':''}<a class="button secondary" href="/api/scans/${E(s.id)}/summary.pdf">Download PDF</a><button class="button secondary" id="export">Export JSON</button>${state.user?.role==='admin'?'<button type="button" class="button secondary danger" id="delete-scan">Delete scan</button>':''}</div></div>
     <p class="muted small">${E(s.scope||'Coverage not supplied by source.')}</p>
     <p class="vehicle-vin">${s.vin?'VIN · '+E(s.vin)+(s.vinSource==='manual'?' · manually entered':''):'VIN not captured'}</p>
     ${s.scannerId?`<p class="muted small"><a href="#scanners/${E(s.scannerId)}">${E(s.scannerIdentifier || 'Scanner profile')}</a>
       ${s.vehicleId?` · <a href="#dossiers/${E(s.vehicleId)}">Vehicle dossier</a>`:''}${s.scanStatus?' · '+E(s.scanStatus):''}</p>`:''}
     ${s.diagnosticFile && !s.diagnosticFileError?`<p><a href="/api/scans/${E(s.id)}/diagnostic">Download dated diagnostic file</a></p>`:''}
-    ${sessions.length>1?`<label class="session-picker">Scan session<select id="scan-session">${sessions.map(scan=>`<option value="${E(scan.id)}" ${scan.id===s.id?'selected':''}>${E(date(scan.createdAt))} · ${scan.codes.length} code${scan.codes.length===1?'':'s'} · ${E(scan.id.slice(0,8))}</option>`).join('')}</select></label>`:''}
+    ${sessions.length>1?`<label class="session-picker">Scan session<select id="scan-session">${sessions.map(scan=>`<option value="${E(scan.id)}" ${scan.id===s.id?'selected':''}>${E(scanDescription(scan))} · ${scan.codes.length} code${scan.codes.length===1?'':'s'} · ${E(scan.id.slice(0,8))}</option>`).join('')}</select></label>`:''}
     ${(s.warnings||[]).map(w=>`<p class="warning">${E(w)}</p>`).join('')}
     ${(s.monitors||[]).map(m=>`<p class="muted small">ECU ${E(m.ecu)} · MIL ${m.mil?'on':'off'} · Reported DTC count ${E(m.dtcCount)} · Readiness bytes ${E(m.readinessBytes)}</p>`).join('')}
     <div class="readings" id="detail-readings">${readingsHTML(active&&state.status.adapter.latest.length?state.status.adapter.latest:s.readings)}</div>
@@ -852,6 +855,8 @@ setInterval(()=>{
 
 try{const v=JSON.parse(localStorage.getItem('apex-vehicle')||'null');if(v)fillVehicle(v,v.vin);}catch{}
 view(location.hash.slice(1)||'workspace');
-api('/session').then(async session=>{if (!session.authenticated || session.user?.mustChangePassword) { showLogin(Boolean(session.user?.mustChangePassword), session.user?.username || ''); return; } signedIn(session);document.dispatchEvent(new CustomEvent('obd-view',{detail:state.view}));await refresh();const latest=[...state.scans].sort((a,b)=>Number(a.demo)-Number(b.demo)||b.createdAt.localeCompare(a.createdAt))[0];if(latest && !state.selected)await selectScan(latest.id,false);}).catch(e=>toast(e.message,true));
+document.addEventListener('DOMContentLoaded',()=>{
+  api('/session').then(async session=>{if (!session.authenticated || session.user?.mustChangePassword) { showLogin(Boolean(session.user?.mustChangePassword), session.user?.username || ''); return; } signedIn(session);document.dispatchEvent(new CustomEvent('obd-view',{detail:state.view}));await refresh();const latest=[...state.scans].sort((a,b)=>Number(a.demo)-Number(b.demo)||b.createdAt.localeCompare(a.createdAt))[0];if(latest && !state.selected)await selectScan(latest.id,false);}).catch(e=>toast(e.message,true));
+});
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden)refresh(); });
 setInterval(()=>refresh(false),2000);

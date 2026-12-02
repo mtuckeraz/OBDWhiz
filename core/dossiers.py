@@ -231,8 +231,10 @@ class Dossiers:
                     """SELECT o.name,h.started,h.ended FROM dossier_ownership h JOIN dossier_owners o
                     ON o.id=h.owner_id WHERE h.vehicle_id=? ORDER BY h.started DESC""", (vehicle_id,))]
             vehicle['scans'] = [
-                {'id': row[0], 'createdAt': row[1], 'status': row[2], 'scannerId': row[3]} for row in self.db.execute(
-                    """SELECT s.id,s.created,json_extract(s.data,'$.scanStatus'),json_extract(s.data,'$.scannerId')
+                {'id': row[0], 'createdAt': row[1], 'status': row[2], 'scannerId': row[3],
+                 'odometerMiles': row[4]} for row in self.db.execute(
+                    """SELECT s.id,s.created,json_extract(s.data,'$.scanStatus'),json_extract(s.data,'$.scannerId'),
+                              json_extract(s.data,'$.odometerMiles')
                     FROM scans s JOIN dossier_scans l ON s.id=l.scan_id
                     WHERE l.vehicle_id=? ORDER BY s.created DESC LIMIT 50""", (vehicle_id,))]
         return vehicle

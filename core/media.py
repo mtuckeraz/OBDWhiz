@@ -60,6 +60,35 @@ def capture_time(original, offset, subseconds=None):
     return timestamp.isoformat(), 'unknown_timezone'
 
 
+def exif_details(exif, fields):
+    from PIL.TiffImagePlugin import IFDRational
+
+    tags = (
+        (271, 'Camera make', ''), (272, 'Camera model', ''),
+        (42035, 'Lens make', ''), (42036, 'Lens model', ''),
+        (33434, 'Exposure time', ' s'), (33437, 'Aperture', ''),
+        (34855, 'ISO', ''), (37386, 'Focal length', ' mm'),
+        (41989, '35 mm equivalent focal length', ' mm'), (305, 'Software', ''),
+    )
+    details = {}
+    for tag, label, suffix in tags:
+        value = fields.get(tag, exif.get(tag))
+        if isinstance(value, IFDRational):
+            if not value.denominator:
+                continue
+            value = (f'{value.numerator}/{value.denominator}' if tag == 33434 and 0 < value < 1
+                     else f'{float(value):g}')
+        elif isinstance(value, str):
+            value = value.strip(' \x00')[:256]
+        elif type(value) in (float, int) and math.isfinite(value):
+            value = f'{value:g}'
+        else:
+            continue
+        if value:
+            details[label] = value + suffix
+    return details
+
+
 def inspect_photo(original, temporary):
     from PIL import Image, ImageOps, UnidentifiedImageError
     from pillow_heif import register_heif_opener
@@ -81,7 +110,7 @@ def inspect_photo(original, temporary):
             # The complete original metadata remains embedded in the untouched original.
             metadata = {'contentType': PHOTO_TYPES[image.format], 'width': image.width, 'height': image.height,
                         'capturedAt': captured, 'captureTimezone': zone, 'captureLocation': capture_location,
-                        'exifPresent': bool(exif)}
+                        'exifPresent': bool(exif), 'exifDetails': exif_details(exif, fields)}
             preview = ImageOps.exif_transpose(image).convert('RGB')
             preview.info.clear()
             preview.thumbnail((1600, 1600))
@@ -208,6 +237,23 @@ class Media:
         if not row:
             raise LookupError('Media not found.')
         return self.unpack(row, self.dossiers.actor_names(), self.dossiers.flag_missing_gps())
+
+    def photo_details(self, media_id):
+        from PIL import Image
+        from pillow_heif import register_heif_opener
+
+        item = self.get(media_id)
+        if item['kind'] != 'photo':
+            raise LookupError('Photo not found.')
+        if 'exifDetails' in item:
+            return item['exifDetails']
+        register_heif_opener()
+        try:
+            with Image.open(self.path(item, 'original')) as image:
+                exif = image.getexif()
+                return exif_details(exif, exif.get_ifd(34665))
+        except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
+            raise ValueError('EXIF details could not be read from this original.') from exc
 
     def revise(self, media_id, changes, actor):
         with self.dossiers.lock, self.dossiers.db:

@@ -289,6 +289,20 @@ class Adapter:
                 if not codes_only:
                     freeze.append({'pid': pid, 'raw': await self.command('02' + pid + '00')})
             record['freezeFrame'] = freeze
+            supports_odometer = any('A6' in values for values in self.state['supported'].values())
+            # Fleet initialization only reads the first supported-PID page.
+            if supports_odometer or (codes_only and self.protocol in ('6', '7', '8', '9')):
+                try:
+                    odometers = obd.readings(await self.command('01A6', timeout=4), 'A6', self.protocol)
+                except ConnectionError:
+                    record['warnings'].append('The optional odometer query timed out or lost the connection.')
+                else:
+                    distances = {item['value'] for item in odometers}
+                    if len(distances) == 1:
+                        record['odometerMiles'] = round(distances.pop() / 1.609344, 1)
+                        record['readings'].extend(odometers)
+                    elif distances:
+                        record['warnings'].append('The vehicle reported conflicting odometer readings.')
             record['trace'] = self.trace[trace_start:]
             record['scanStatus'] = 'complete' if all(record['codeCoverage'].values()) else 'partial'
             saved = self.save_scan(record)

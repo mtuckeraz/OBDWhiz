@@ -119,6 +119,23 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cycles[0][1][0]['value'], 2000)
         self.assertFalse(adapter.state['polling'])
 
+    async def test_codes_only_scan_captures_mileage_and_keeps_codes_without_it(self):
+        adapter = Adapter(lambda record: {**record, 'id': 'scan'}, lambda *a: None)
+        adapter.state.update(ready=True, supported={'7E8': ['01']})
+        odometer = '7E8 06 41 A6 00 0F 42 40'
+
+        async def read(command, **kwargs):
+            return {'03': '7E8 04 43 01 03 00', '01A6': odometer}.get(command, 'NO DATA')
+
+        adapter.command = read
+        result = await adapter.scan({}, codes_only=True)
+        self.assertEqual(result['odometerMiles'], 62137.1)
+        self.assertEqual(result['readings'][0]['value'], 100000)
+        odometer = 'NO DATA'
+        result = await adapter.scan({}, codes_only=True)
+        self.assertNotIn('odometerMiles', result)
+        self.assertEqual(result['codes'][0]['code'], 'P0300')
+
     async def test_scanner_vin_is_stored_and_wrong_selected_vin_rejected(self):
         saved=[]
         def save(record):

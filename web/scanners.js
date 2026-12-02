@@ -20,7 +20,7 @@
   const statusLabel = status => (status || 'recorded').replaceAll('_', ' ');
   const active = jobs => jobs.some(job => ['queued', 'running'].includes(job.status));
   const label = vehicle => [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || vehicle.vin || 'Draft vehicle';
-  const scanButton = scan => `<button type="button" class="text-button" data-result-scan="${E(scan.id)}">${E(fleetDate(scan.createdAt))}</button>`;
+  const scanButton = scan => `<button type="button" class="text-button" data-result-scan="${E(scan.id)}">${E(scanDescription(scan))}</button>`;
   const actorCanConfirm = () => state.user?.role === 'admin';
 
   function jobRows(jobs, linked = false) {
@@ -255,7 +255,7 @@
     if (initial) {
       const scanners = await api('/adapters');
       if (!container.isConnected) return;
-      const scans = result.scans.map(scan => `<option value="${E(scan.id)}">${E(fleetDate(scan.createdAt))}</option>`).join('');
+      const scans = result.scans.map(scan => `<option value="${E(scan.id)}">${E(scanDescription(scan))}</option>`).join('');
       container.innerHTML = `
         <p data-assignment-label></p>
         <button class="button primary" type="button" data-run-diagnostics>Run diagnostic scan</button>
@@ -305,8 +305,10 @@
         });
       };
     }
+    const scannerOptions = container.querySelector('[data-dossier-verify]').elements.scannerId.options;
+    const assignedLabel = assignment && Array.from(scannerOptions).find(option => option.value === assignment.scannerId)?.textContent;
     container.querySelector('[data-assignment-label]').innerHTML = assignment ?
-      `<a href="#scanners/${E(assignment.scannerId)}">Open assigned scanner</a> · ${assignment.verifiedVin ? 'VIN verified' : 'VIN unverified'}` :
+      `Assigned scanner <a href="#scanners/${E(assignment.scannerId)}">${E(assignedLabel || 'Scanner profile')}</a> · ${assignment.verifiedVin ? 'VIN verified' : 'VIN unverified'}` :
       'No scanner assigned. Select one below to verify its VIN.';
     const button = container.querySelector('[data-run-diagnostics]');
     button.disabled = !assignment || running;
@@ -317,7 +319,7 @@
         ` · <button type="button" class="text-button danger" data-delete-diagnostic="${E(scan.id)}" data-scan-date="${E(scan.createdAt)}">Delete scan</button>` : ''}</li>`).join('');
     const compare = container.querySelector('[data-compare-scans]');
     if (!initial && compare.elements.before.options.length !== result.scans.length) {
-      const choices = result.scans.map(scan => `<option value="${E(scan.id)}">${E(fleetDate(scan.createdAt))}</option>`).join('');
+      const choices = result.scans.map(scan => `<option value="${E(scan.id)}">${E(scanDescription(scan))}</option>`).join('');
       compare.elements.before.innerHTML = compare.elements.after.innerHTML = choices;
       if (result.scans.length >= 2) compare.elements.before.selectedIndex = 1;
       compare.hidden = result.scans.length < 2;

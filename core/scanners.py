@@ -160,7 +160,8 @@ class ScannerRegistry:
             number, scanner_id, transport, address, profile = row
             assignment = self.current(scanner_id=scanner_id)
             reader = self.fleet.reader(address) if transport == 'ble' else None
-            recent = self.db.execute("""SELECT s.id,s.created,d.vehicle_id,json_extract(s.data,'$.scanStatus')
+            recent = self.db.execute("""SELECT s.id,s.created,d.vehicle_id,json_extract(s.data,'$.scanStatus'),
+                json_extract(s.data,'$.odometerMiles')
                 FROM scanner_scans x JOIN scans s ON s.id=x.scan_id LEFT JOIN dossier_scans d ON d.scan_id=s.id
                 WHERE x.scanner_id=? ORDER BY s.created DESC LIMIT 20""", (scanner_id,)).fetchall()
             last_scan = self.db.execute("""SELECT MAX(s.created) FROM scanner_scans x JOIN scans s ON s.id=x.scan_id
@@ -176,7 +177,7 @@ class ScannerRegistry:
         return {**details, 'id': scanner_id, 'identifier': f'OBD-{number:03d}', 'transport': transport, 'address': address,
                 'assignment': assignment, 'lastDetectedAt': (reader or {}).get('lastSeenAt') or details.get('lastDetectedAt'),
                 'lastScanAt': last_scan,
-                'recentScans': [dict(zip(('id','createdAt','vehicleId','status'), item)) for item in recent]}
+                'recentScans': [dict(zip(('id','createdAt','vehicleId','status','odometerMiles'), item)) for item in recent]}
 
     def list(self):
         with self.lock:

@@ -20,6 +20,13 @@
 .dossier-result { text-align: left; background: #111713; color: inherit; cursor: pointer; }
 .dossier-result span, .dossier-media strong { display: block; }
 .dossier-result img, .dossier-media img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; }
+.dossier-result { display: flex; align-items: center; gap: 12px; }
+.dossier-result img { flex: 0 0 52px; width: 52px; aspect-ratio: 1; }
+.dossier-media details { margin-bottom: 12px; }
+.photo-exif dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 10px; }
+.photo-exif dt { color: var(--muted); }
+.photo-exif dd { margin: 0; }
+#dossier-upload-progress:empty { display: none; }
 #dossier-comparison figure { margin: 12px 0; }
 #dossier-comparison img { width: 100%; max-height: 480px; object-fit: contain; }
 #dossier-upload-progress { white-space: pre-line; overflow-wrap: anywhere; }
@@ -33,6 +40,35 @@
 .regular-user [data-admin-only] { display: none !important; }
 .nav .nav-icon { flex: 0 0 20px; display: block; }
 
+:root {
+  line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+main { padding: clamp(16px, 2.3vw, 32px); }
+h1 { font-size: clamp(1.75rem, 3vw, 2.5rem); margin-bottom: 8px; }
+h2 { margin-bottom: 12px; }
+p { margin-bottom: 12px; }
+.page-title { gap: 14px; margin: 0 0 22px; }
+.panel { padding: clamp(14px, 1.8vw, 22px); overflow-wrap: anywhere; }
+.panel-heading { gap: 8px 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.panel-heading > *, .topbar > div, .receiver-actions { min-width: 0; }
+.panel-heading .badge, #connection-badge { white-space: normal; text-align: center; }
+.work-grid, .two-col { gap: 16px; }
+.field-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; }
+.button { padding-block: 8px; }
+.actions { gap: 8px; }
+.spaced { margin-top: 16px; }
+label { margin-top: 12px; }
+input, select, textarea { max-width: 100%; padding-block: 8px; }
+form > .button { margin-top: 16px; }
+img { max-width: 100%; height: auto; }
+fieldset { min-inline-size: 0; }
+pre { max-width: 100%; }
+.device { gap: 10px; padding: 10px; }
+.login-brand { margin-bottom: 16px; }
+.scan-row { gap: 4px; padding: 11px 10px; }
+.scan-row .row-meta > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .sidebar {
   background: #141a16;
   padding-top: 30px;
@@ -59,10 +95,13 @@
   content: "";
 }
 .topbar {
-  height: 66px;
+  min-height: 54px;
+  height: auto;
+  padding-block: 6px;
   background: #141a16;
 }
-#view-name { font-weight: 650; }
+#view-name { font-weight: 650; overflow-wrap: anywhere; }
+.topbar .actions { justify-content: flex-end; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible,
 textarea:focus-visible, summary:focus-visible {
   outline: 2px solid var(--lime);
@@ -70,7 +109,7 @@ textarea:focus-visible, summary:focus-visible {
 }
 .overview-heading {
   margin-top: 0;
-  padding: clamp(24px, 3vw, 36px) clamp(24px, 4vw, 48px);
+  padding: clamp(16px, 2.3vw, 28px);
   border: 1px solid #40533b;
   border-radius: 22px;
   background:
@@ -78,14 +117,15 @@ textarea:focus-visible, summary:focus-visible {
     linear-gradient(125deg, #252f24, #19231e 75%);
 }
 .overview-heading h1 {
-  font-size: clamp(2rem, 4.2vw, 3.5rem);
+  font-size: clamp(1.8rem, 3.6vw, 2.8rem);
   font-weight: 660;
   letter-spacing: -.055em;
 }
 .overview-heading p { max-width: 43ch; }
 .overview-heading .actions { flex: 0 0 auto; }
 .stats {
-  gap: 14px;
+  gap: 10px;
+  margin-bottom: 16px;
   border: 0;
   background: transparent;
   overflow: visible;
@@ -96,7 +136,8 @@ textarea:focus-visible, summary:focus-visible {
   border-radius: 14px;
   background: var(--panel);
 }
-.stats strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.stats article { padding: 14px 18px; }
+.stats strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; margin-top: 4px; }
 .scan-row.selected { box-shadow: inset 3px 0 var(--lime); }
 .detail-title { display: grid; gap: 12px; }
 .detail-title h2 { overflow-wrap: anywhere; }
@@ -106,7 +147,7 @@ textarea:focus-visible, summary:focus-visible {
 #scanner-message:empty { display: none; }
 .scanner-card, .device { background: #151e18; border-radius: 12px; }
 .scanner-card[open] { border-color: #526748; }
-.scanner-card > summary { min-height: 54px; }
+.scanner-card > summary { padding: 10px 12px; min-height: 44px; }
 .scanner-card > summary:hover { background: var(--panel2); }
 .scanner-card > summary .scanner-id {
   display: inline-block;
@@ -123,19 +164,33 @@ textarea:focus-visible, summary:focus-visible {
 .device > div > p { margin-bottom: 4px; }
 .device > div > p:empty { display: none; }
 @media (max-width: 900px) {
-  .sidebar { overflow-y: visible; padding-block: 14px 10px; }
-  .sidebar nav { position: relative; margin-top: 12px; padding: 3px 3px 8px; }
+  .sidebar { overflow-y: visible; padding-block: 10px 5px; }
+  .sidebar nav { position: relative; min-width: 0; margin-top: 6px; padding: 3px 3px 5px; }
   .nav { flex: 0 0 auto; }
 }
 @media (max-width: 640px) {
-  .topbar { height: 58px; }
-  .topbar > div { gap: 10px; }
+  main { padding: 14px 12px; }
+  .sidebar { padding-inline: 12px; }
+  .brand img { width: 32px; }
+  .nav { padding: 5px 8px; gap: 6px; }
+  .topbar { padding-inline: 12px; gap: 8px; }
+  .topbar > div { gap: 6px; }
+  #sign-out { white-space: nowrap; }
+  #connection-badge { max-width: 9rem; padding-inline: 6px; letter-spacing: 0; }
+  input, select, textarea { font-size: 16px; }
+  .button, #sign-out { min-height: 44px; }
+  .panel, .scanner-profile { padding: 12px; }
+  .page-title { margin-bottom: 14px; gap: 10px; }
   .overview-heading { border-radius: 16px; }
-  .stats { gap: 8px; margin-bottom: 18px; }
-  .stats article, .stats article:last-child { padding: 12px; gap: 2px 8px; }
-  .stats article strong { font-size: 1.15rem; }
+  .stats { gap: 6px; margin-bottom: 12px; }
+  .stats article, .stats article:last-child { padding: 8px 10px; gap: 2px 6px; }
+  .stats article strong { font-size: 1.05rem; margin: 0; }
+  .work-grid, .two-col { gap: 12px; }
+  .device-list { margin-top: 10px; gap: 8px; }
   .scanner-card > summary .scanner-vehicle { display: block; margin: 4px 0 0 26px; }
   .device { flex-direction: column; }
-  .receiver-actions { flex-flow: row wrap; }
+  .receiver-actions { width: 100%; flex-flow: row wrap; }
   .device .button { flex: 0 1 auto; }
+  .login-screen { padding: 14px; }
+  footer { padding: 12px; }
 }

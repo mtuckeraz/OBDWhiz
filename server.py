@@ -367,6 +367,9 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                     vehicle = dossiers.detail(match[1])
                     vehicle['media'] = media.list(match[1])
                     return self.json(vehicle)
+                match = re.fullmatch(r'/api/media/([0-9a-f-]{36})/exif', path)
+                if match:
+                    return self.json(media.photo_details(match[1]))
                 match = re.fullmatch(r'/api/media/([0-9a-f-]{36})/(original|thumb.jpg|preview.jpg)', path)
                 if match:
                     item = media.get(match[1])
