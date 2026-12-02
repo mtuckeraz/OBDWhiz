@@ -29,8 +29,20 @@
   <a class="brand" href="#workspace"><img src="/logo.svg" width="38" height="38" alt=""><span>ProActive<small>DIAGNOSTIC WORKBENCH</small></span></a>
   <p class="nav-label">WORKSPACE</p>
   <nav aria-label="Main navigation">
-    <button data-view="workspace" class="nav active"><span>▦</span> Overview</button>
-    <button data-view="connection" class="nav"><span>⌁</span> Adapter & vehicle</button>
+    <button data-view="workspace" class="nav active">
+      <svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <rect x="3" y="3" width="7" height="7" rx="1"/>
+        <rect x="14" y="3" width="7" height="7" rx="1"/>
+        <rect x="3" y="14" width="7" height="7" rx="1"/>
+        <rect x="14" y="14" width="7" height="7" rx="1"/>
+      </svg>Overview
+    </button>
+    <button data-view="connection" class="nav">
+      <svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M6 12h11l2 3v3H4v-3l2-3Zm0 0 1.5-4H14l1.5 4M6 18v2m11-2v2M7 15h1m7 0h1"/>
+        <path d="M19 3v6m-3-3h6"/>
+      </svg>Add a Vehicle
+    </button>
     <button data-view="dossiers" class="nav">
       <svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
         <path d="M3 7V3h4m10 0h4v4m0 10v4h-4M7 21H3v-4"/>
@@ -46,9 +58,19 @@
       </svg>Scanner Inventory
     </button>
     <button data-view="special" class="nav" data-admin-only aria-label="Special Functions"><svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3v8m0 4v6m6-18v4m0 4v10M6 11h6v4H6zM12 7h6v4h-6z"/></svg> Special Functions</button>
-    <button data-view="library" class="nav" data-admin-only><span>▤</span> OEM reference library</button>
+    <button data-view="library" class="nav" data-admin-only>
+      <svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm-2 16a2 2 0 0 1 2-2h13"/>
+        <path d="m10 8-2 2 2 2m4-4 2 2-2 2"/>
+      </svg>Code Library
+    </button>
     <button data-view="notifications" class="nav" data-admin-only aria-label="Notifications"><svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg> Notifications</button>
-    <button data-view="setup" class="nav"><span>◈</span> Setup</button>
+    <button data-view="setup" class="nav">
+      <svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M10 3h4l.6 2.6 1.7 1 2.6-.8 2 3.4-2 1.8v2l2 1.8-2 3.4-2.6-.8-1.7 1-.6 2.6h-4l-.6-2.6-1.7-1-2.6.8-2-3.4 2-1.8v-2l-2-1.8 2-3.4 2.6.8 1.7-1L10 3Z"/>
+        <circle cx="12" cy="12" r="3"/>
+      </svg>Configuration
+    </button>
   </nav>
   <div class="sidebar-bottom"><div class="local-badge"><span class="dot"></span> Local workspace</div><p>Raspberry Pi Bluetooth → local HTTP<br>Your scan history stays here.</p><span class="version">ProActive / v0.7.2</span></div>
 </aside>
@@ -84,7 +106,7 @@
       <button id="cancel-scanner-edit" class="button secondary" type="button" hidden>Cancel edit</button>
       <button id="delete-scanner" class="button danger" type="button" hidden>Delete scanner</button>
     </form>
-    <p class="muted small">Adapters connected from Adapter &amp; vehicle also appear here. Use the exact address shown in discovery to register in advance.</p>
+    <p class="muted small">Adapters connected from Add a Vehicle also appear here. Use the exact address shown in discovery to register in advance.</p>
   </details>
 </section>
 <section id="dossiers" class="view">
@@ -98,7 +120,7 @@
   <section id="dossier-detail" class="panel spaced" hidden></section>
 </section>
 <section id="connection" class="view">
-  <div class="page-title"><div><p class="eyebrow">DIRECT TO YOUR RASPBERRY PI</p><h1>Adapter & vehicle.</h1><p class="muted">Bluetooth stays on the Pi. Set up your receiver from this browser.</p></div></div>
+  <div class="page-title"><div><p class="eyebrow">DIRECT TO YOUR RASPBERRY PI</p><h1>Add a Vehicle</h1><p class="muted">Bluetooth stays on the Pi. Set up your receiver from this browser.</p></div></div>
   <div class="two-col"><div><section class="panel"><div class="panel-heading"><h2>Bluetooth connection</h2><span class="badge">BLUETOOTH LE</span></div><p class="muted">Plug in your OBD receiver, switch the ignition on, and close other apps connected to it. Keep the Pi within Bluetooth range.</p>
   <div id="pi-bluetooth" hidden><label>Pi Bluetooth radio<select id="bluetooth-controller"></select></label><div class="actions spaced"><button class="button secondary" id="bluetooth-power" data-admin-only>Turn Bluetooth on</button><span id="bluetooth-status" class="muted small" role="status"></span></div><p id="saved-receiver" class="muted small"></p></div><p id="bluetooth-error" class="error-text" role="status"></p>
   <button class="button primary" id="discover">Discover receivers</button><p id="discovery-note" class="muted small"></p><div id="device-list" class="device-list"></div>
@@ -138,7 +160,7 @@
   </div>
 </section>
 <section id="library" class="view" data-admin-only>
-  <div class="page-title"><div><h1>DTC reference library</h1><p class="muted">Search generic OBD-II codes and manufacturer references by code, make, model, or description.</p></div></div>
+  <div class="page-title"><div><h1>Code Library</h1><p class="muted">Search generic OBD-II codes and manufacturer references by code, make, model, or description.</p></div></div>
   <section class="panel"><div class="panel-heading"><h2>Code catalog</h2><span id="definition-count" class="badge" role="status"></span></div>
   <form id="definition-search"><label>Search codes<input name="query" maxlength="100" placeholder="P0420, Ferrari 488, or oil pressure"></label><button class="button secondary">Search</button></form>
   <div id="definition-list" class="spaced"></div><div class="actions"><button class="button secondary" id="definition-prev" disabled>Previous</button><button class="button secondary" id="definition-next" disabled>Next</button></div></section>
@@ -150,7 +172,7 @@
       <div class="field-row"><label>Default make<input name="make" maxlength="100"></label><label>Default model<input name="model" maxlength="100"></label></div>
       <div class="field-row"><label>Default first model year<input name="yearFrom" type="number" min="1980" max="2100"></label><label>Default last model year<input name="yearTo" type="number" min="1980" max="2100"></label></div>
       <label>Source URL (optional)<input name="sourceUrl" type="url" maxlength="3000"></label>
-      <p class="muted small spaced">Extraction sends source text and these vehicle defaults to OpenAI using the key in Setup. Review the results before adding them to the catalog.</p>
+      <p class="muted small spaced">Extraction sends source text and these vehicle defaults to OpenAI using the key in Configuration. Review the results before adding them to the catalog.</p>
       <button class="button primary">Extract definitions</button>
       <button type="button" class="button secondary" id="definition-stop" hidden>Stop after this batch</button>
     </form>
@@ -178,7 +200,7 @@ BMW,750e,2025,2026,DME,P0300,"Misfire detected, multiple cylinders",https://manu
         <p class="muted small">Separate codes and addresses with commas or new lines.</p>
         <label class="check"><input type="checkbox" name="enabled" checked> Enable this rule</label>
         <label class="check"><input type="checkbox" name="includeAI"> Include AI-suggested next steps</label>
-        <p class="muted small">AI suggestions use the OpenAI key and model in Setup and may incur API charges. Code alerts still send if suggestions are unavailable.</p>
+        <p class="muted small">AI suggestions use the OpenAI key and model in Configuration and may incur API charges. Code alerts still send if suggestions are unavailable.</p>
         <div class="actions spaced"><button class="button primary">Save rule</button><button type="button" class="button secondary" id="notification-cancel" hidden>Cancel edit</button></div>
       </form>
     </section>
@@ -191,9 +213,9 @@ BMW,750e,2025,2026,DME,P0300,"Misfire detected, multiple cylinders",https://manu
   <section class="panel spaced" data-admin-only><h2>Recent delivery activity</h2><div id="notification-deliveries" role="status"></div></section>
 </section>
 <section id="setup" class="view">
-  <div class="page-title"><div><p class="eyebrow">YOUR PI. YOUR WORKSPACE.</p><h1>Setup.</h1><p class="muted">Use this web interface from your phone or laptop. The Pi handles Bluetooth and stores scan history.</p></div><button type="button" data-view="setup/fleet" class="button secondary">Fleet Scans</button></div>
+  <div class="page-title"><div><p class="eyebrow">YOUR PI. YOUR WORKSPACE.</p><h1>Configuration</h1><p class="muted">Use this web interface from your phone or laptop. The Pi handles Bluetooth and stores scan history.</p></div><button type="button" data-view="setup/fleet" class="button secondary">Fleet Scans</button></div>
   <div class="two-col"><section class="panel"><h2>AI diagnosis & web research</h2><p class="muted">Research uses OpenAI's Responses API with web search. It needs your own API key and incurs API charges. An active job is limited to one scan at a time.</p><form id="ai-form" data-admin-only><label>OpenAI API key<input id="api-key" type="password" autocomplete="off" placeholder="Paste a key to enable research" maxlength="1000"></label><label>Model<select id="ai-model"><option value="">Keep current model</option><option value="gpt-6.2-astra">GPT-6.2 Astra</option><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option></select></label><label class="check"><input type="checkbox" id="auto-research" checked> Automatically research real scans containing codes</label><button type="submit" class="button primary">Apply for this session</button><button type="button" class="button secondary" id="clear-key">Clear key</button></form><p class="muted small">Keys entered here stay in server memory until restart. For persistence, copy .env.example to .env and set OPENAI_API_KEY. Your key is never returned by the server.</p><div class="notice"><strong>What leaves the Pi</strong><p>When research runs, vehicle context, codes, selected snapshot readings, symptoms and matching reference descriptions are sent to OpenAI for web research. VIN, Bluetooth addresses, scan history and raw frames stay local. Internet research uses the provider's HTTPS connection; this website remains HTTP.</p></div></section>
-  <section class="panel align-start"><h2>Connection checklist</h2><ol class="setup-list"><li>In Adapter & vehicle, select the Pi Bluetooth radio and turn it on.</li><li>Plug in the Carista EVO and turn the vehicle ignition on.</li><li>Close Carista and any other app connected to the adapter.</li><li>Discover receivers and identify yours by its name, address and signal. Pair it if required, answer any PIN or confirmation here, then connect and initialize diagnostics.</li><li>Carista EVO uses Bluetooth LE. Other receivers need compatible BLE UART services, or a serial port already exposed to the Pi.</li><li>Enter exact vehicle context, scan, then choose live readings.</li></ol><p id="dependency-status" class="muted"></p><h3>Browser access</h3><p class="muted">The Pi owner supplies the web address and account details. Bluetooth discovery, pairing and PIN entry are handled on this page; users do not need the Pi desktop or SSH.</p><h3>Local storage</h3><p class="muted">Scans and up to 10,000 live polling cycles per scan are stored in proactive.sqlite3 in the configured data directory. JSON exports include the latest 200 saved cycles. Back up the data directory with ProActive stopped.</p><h3>Known limits</h3><p class="muted">An ELM-compatible adapter does not supply unpublished code definitions, OEM gateway credentials or manufacturer software. Adapter and vehicle compatibility must be verified on your hardware.</p></section></div>
+  <section class="panel align-start"><h2>Connection checklist</h2><ol class="setup-list"><li>In Add a Vehicle, select the Pi Bluetooth radio and turn it on.</li><li>Plug in the Carista EVO and turn the vehicle ignition on.</li><li>Close Carista and any other app connected to the adapter.</li><li>Discover receivers and identify yours by its name, address and signal. Pair it if required, answer any PIN or confirmation here, then connect and initialize diagnostics.</li><li>Carista EVO uses Bluetooth LE. Other receivers need compatible BLE UART services, or a serial port already exposed to the Pi.</li><li>Enter exact vehicle context, scan, then choose live readings.</li></ol><p id="dependency-status" class="muted"></p><h3>Browser access</h3><p class="muted">The Pi owner supplies the web address and account details. Bluetooth discovery, pairing and PIN entry are handled on this page; users do not need the Pi desktop or SSH.</p><h3>Local storage</h3><p class="muted">Scans and up to 10,000 live polling cycles per scan are stored in proactive.sqlite3 in the configured data directory. JSON exports include the latest 200 saved cycles. Back up the data directory with ProActive stopped.</p><h3>Known limits</h3><p class="muted">An ELM-compatible adapter does not supply unpublished code definitions, OEM gateway credentials or manufacturer software. Adapter and vehicle compatibility must be verified on your hardware.</p></section></div>
   <section id="pi-storage" class="panel spaced" data-admin-only hidden>
     <div class="panel-heading"><h2>Storage</h2><button id="refresh-storage" type="button" class="button secondary">Refresh drives</button></div>
     <dl>

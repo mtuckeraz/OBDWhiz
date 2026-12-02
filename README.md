@@ -83,15 +83,15 @@ sudo systemctl stop obdwhiz
 
 Disable automatic startup with `sudo systemctl disable --now obdwhiz`. Re-run `bash install-pi.sh --service` after moving the app directory. The service uses SIGINT for normal application shutdown and a private file-creation mask for new scan/key files.
 
-On a Pi installed from GitHub with `--service`, sign in as an administrator and open **Setup → Pi maintenance**. **Update from GitHub** pulls the public `main` branch, stages any changed Python dependencies, and restarts ProActive. The web updater requires a clean checkout on `main`. If an update fails, check `journalctl -u obdwhiz-update.service`. Run the shell installer again when a release calls for system packages or service-unit changes. **Reboot Pi** restarts the whole Pi after confirmation.
+On a Pi installed from GitHub with `--service`, sign in as an administrator and open **Configuration → Pi maintenance**. **Update from GitHub** pulls the public `main` branch, stages any changed Python dependencies, and restarts ProActive. The web updater requires a clean checkout on `main`. If an update fails, check `journalctl -u obdwhiz-update.service`. Run the shell installer again when a release calls for system packages or service-unit changes. **Reboot Pi** restarts the whole Pi after confirmation.
 
-In **Adapter & vehicle**, the radio selector identifies onboard Bluetooth and external USB dongles when the Pi exposes their hardware bus. If the Carista moves to a different dongle, select that radio, discover the Carista, then use **Add to fleet** to update the fleet reader's radio. In **Scanner Inventory**, open the reader and choose **Edit profile → Delete scanner** to end its assignment and remove it from fleet scans while keeping its scan history.
+In **Add a Vehicle**, the radio selector identifies onboard Bluetooth and external USB dongles when the Pi exposes their hardware bus. If the Carista moves to a different dongle, select that radio, discover the Carista, then use **Add to fleet** to update the fleet reader's radio. In **Scanner Inventory**, open the reader and choose **Edit profile → Delete scanner** to end its assignment and remove it from fleet scans while keeping its scan history.
 
 ### Receiver setup in a phone/laptop browser
 
 1. Connect the phone/laptop to the Pi's local network and open `http://YOUR_PI_HOSTNAME.local:8787`. The installer enables Avahi for `.local` discovery; the Pi's LAN IP also works.
 2. Sign in with your OBDWhiz account. On a new installation, `admin` and `user` each start with password `123456`. Each account must set a new password of at least 12 characters at first sign-in. Sessions expire after 12 hours or a server restart.
-3. Open **Adapter & vehicle**. Select the Pi Bluetooth radio and turn it on if needed. The installer already starts Bluetooth and grants the service device permissions.
+3. Open **Add a Vehicle**. Select the Pi Bluetooth radio and turn it on if needed. The installer already starts Bluetooth and grants the service device permissions.
 4. Click **Discover receivers**. Match the receiver name, Bluetooth address, signal strength and advertised services to your own adapter. A name alone is not proof that a device is an OBD receiver.
 5. Click **Pair** if your receiver requires bonding. Enter the receiver's PIN/passkey or confirm its displayed code in the web interface. Pairing never depends on a Pi desktop agent. Cancel a pending request on the same page if needed. Many BLE receivers can use **Connect** directly without pairing.
 6. Click **Connect & scan**. Carista initialization, ELM identity validation and the first dated code scan run automatically. Or choose **Add to fleet** for background connection and repeated scans. The last connected receiver is remembered locally; paired receivers remain paired in BlueZ across restarts.
@@ -121,9 +121,9 @@ If setup needs attention:
 
 ## Automatic fleet diagnostics
 
-The Pi supports **10 enrolled Carista EVO readers**, managed under **Setup → Fleet Scans**. Discover a receiver in **Adapter & vehicle**, then select **Add to fleet**. A successful manual **Connect & scan** also enrolls the reader when capacity is available and immediately initializes diagnostics and saves a code scan. Pairing is optional for many BLE readers; failed bonding does not mean direct BLE connection is unsupported. Other apps must release the receiver.
+The Pi supports **10 enrolled Carista EVO readers**, managed under **Configuration → Fleet Scans**. Discover a receiver in **Add a Vehicle**, then select **Add to fleet**. A successful manual **Connect & scan** also enrolls the reader when capacity is available and immediately initializes diagnostics and saves a code scan. Pairing is optional for many BLE readers; failed bonding does not mean direct BLE connection is unsupported. Other apps must release the receiver.
 
-The service runs a presence monitor and scans enrolled readers one at a time after boot. Each reader gets an initial scan, then a regular scan **every 24 hours** while reachable. If a reader is unreachable for **30 minutes** or longer, its return triggers a scan and restarts its regular interval. Admins can change both durations or pause automatic scanning under **Setup → Fleet Scans**. Failed scheduled attempts retry after 30 seconds while the reader is reachable. In-flight reads finish before a pause takes effect.
+The service runs a presence monitor and scans enrolled readers one at a time after boot. Each reader gets an initial scan, then a regular scan **every 24 hours** while reachable. If a reader is unreachable for **30 minutes** or longer, its return triggers a scan and restarts its regular interval. Admins can change both durations or pause automatic scanning under **Configuration → Fleet Scans**. Failed scheduled attempts retry after 30 seconds while the reader is reachable. In-flight reads finish before a pause takes effect.
 
 Each automatic connection reads the VIN, monitor evidence and standard stored/pending/permanent codes (modes 03, 07 and 0A), plus supply voltage. Automatic scans skip live-PID and freeze-frame collection. The full manual scan remains available. A captured VIN binds the reader to its vehicle. A later VIN mismatch is recorded as a failed attempt rather than relabeling another vehicle. Missing/unsupported replies remain explicit coverage gaps.
 
@@ -169,7 +169,7 @@ For upgrades, stop OBDWhiz and back up `.local` and your private `.env` before r
 ## Connect and scan
 
 1. Plug in the Carista EVO, turn the ignition on and keep the Pi within Bluetooth range. Close Carista or other apps that are using the adapter.
-2. Open **Adapter & vehicle → Discover receivers** and select your adapter. Discovery includes Bluetooth LE advertisements and available operating-system serial ports.
+2. Open **Add a Vehicle → Discover receivers** and select your adapter. Discovery includes Bluetooth LE advertisements and available operating-system serial ports.
 3. For BLE, OBDWhiz automatically selects the **Carista EVO UART pair verified on your adapter**: service `000018f0-0000-1000-8000-00805f9b34fb`, TX `00002af1-0000-1000-8000-00805f9b34fb`, RX `00002af0-0000-1000-8000-00805f9b34fb`. Handles are discovered dynamically. Other adapters use a suggested writable/notifying pair that you must confirm. Initialization validates an ELM-compatible identity before vehicle reads.
 4. If the EVO exposes a Bluetooth serial profile, configure the serial connection in your operating system first, then select its port (for example /dev/ttyUSB0 on Linux or an outgoing COM port on Windows) and baud rate. BLE is the primary path; serial availability depends on the hardware. Do not select unrelated devices or COM ports.
 5. Click **Initialize diagnostics**. OBDWhiz sets ELM auto protocol selection, enables headers, checks for responding OBD ECUs and reads supported PID bitmaps.
@@ -190,7 +190,7 @@ All adapter operations are serialized. A timeout or transport error closes the c
 | VIN / monitor status / frame-zero evidence | Implemented where supplied; VIN reassembly currently targets CAN; freeze frames and readiness bytes are preserved raw |
 | Vehicles sorted by make/model, VIN grouping and scan history | Implemented; each VIN keeps its own scan sessions |
 | Unknown OEM code preservation, JSON imports/exports | Implemented |
-| DTC reference library | Generic OBD-II definitions, model-year-specific manufacturer references, and AI-assisted import |
+| Code Library | Generic OBD-II definitions, model-year-specific manufacturer references, and AI-assisted import |
 | Internet-backed AI causes, checks and resolution research | Implemented integration; needs your API key and provider connectivity |
 | Complete OEM module scan across all makes | **Not implemented**. Standard OBD is not a manufacturer-wide module scan. |
 | Protected gateway access, DoIP, OEM credentials or licensed service databases | **Not provided** |
@@ -213,9 +213,9 @@ Selecting a vehicle fills the make, model, year, trim, drivetrain, VIN and power
 
 ## AI setup
 
-Open **Setup**, enter an OpenAI API key, choose a model that supports Responses API web search (default `gpt-5-mini`), and apply. Keys entered through the UI live in server memory until restart. Alternatively copy `.env.example` to `.env`, set `OPENAI_API_KEY`, and restart. `.env` is ignored by Git and contains plaintext secrets if you use it; keep it private.
+Open **Configuration**, enter an OpenAI API key, choose a model that supports Responses API web search (default `gpt-5-mini`), and apply. Keys entered through the UI live in server memory until restart. Alternatively copy `.env.example` to `.env`, set `OPENAI_API_KEY`, and restart. `.env` is ignored by Git and contains plaintext secrets if you use it; keep it private.
 
-Automatic research is enabled by default once a key is supplied. Every manual scan/import with codes starts one billable research job when none is active; otherwise its report records that research could not start. You can turn automatic research off in Setup. Manual **Research codes** reruns incur another provider request. Demo scans never call the provider. AI is not locally installed or included in a ChatGPT subscription.
+Automatic research is enabled by default once a key is supplied. Every manual scan/import with codes starts one billable research job when none is active; otherwise its report records that research could not start. You can turn automatic research off in Configuration. Manual **Research codes** reruns incur another provider request. Demo scans never call the provider. AI is not locally installed or included in a ChatGPT subscription.
 
 Each research request includes the first 30 codes, up to 30 snapshot readings, vehicle context, symptoms, scan warnings and exact matching imported references. VIN, adapter addresses, complete history and raw frames are omitted. Provider response storage is disabled with `store: false`; provider retention policies still apply. Scan information in free-text symptoms/references is supplied as written, so avoid inserting unrelated sensitive data there.
 
@@ -225,17 +225,17 @@ The **website** stays on HTTP. The server's outbound call to OpenAI uses HTTPS a
 
 ## Diagnostic email alerts
 
-In **Setup → Outbound email**, enter your SMTP settings and use **Send test email** to verify delivery. SMTP supports STARTTLS and implicit TLS. The Pi keeps the configuration with its local database.
+In **Configuration → Outbound email**, enter your SMTP settings and use **Send test email** to verify delivery. SMTP supports STARTTLS and implicit TLS. The Pi keeps the configuration with its local database.
 
 In **Notifications**, create a rule with one or more recipients and the codes that must appear together in the same live scan. Rules apply to manual, fleet and scanner-job scans. For an identified vehicle, another alert is sent when the combination returns after a complete scan without it. Use **Recent delivery activity** to check queued alerts, retries and mail server acceptance.
 
-Enable **Include AI-suggested next steps** on individual rules to use the OpenAI key and model configured in Setup. Email can still be delivered if AI suggestions are unavailable.
+Enable **Include AI-suggested next steps** on individual rules to use the OpenAI key and model configured in Configuration. Email can still be delivered if AI suggestions are unavailable.
 
 ## OEM imports
 
-The **DTC reference library** includes 9,533 generic definitions from [OBDex (CC0)](https://github.com/foerbsnavi/obdex) and a starter set of source-linked manufacturer definitions for BMW, Chevrolet, Ferrari, Ford, Hyundai, Jeep, Lamborghini, McLaren, Mercedes-Benz and Rolls-Royce. Generic codes have no make, model or year restriction. Manufacturer references list their model-year scope and any source-specific conditions.
+The **Code Library** includes 9,533 generic definitions from [OBDex (CC0)](https://github.com/foerbsnavi/obdex) and a starter set of source-linked manufacturer definitions for BMW, Chevrolet, Ferrari, Ford, Hyundai, Jeep, Lamborghini, McLaren, Mercedes-Benz and Rolls-Royce. Generic codes have no make, model or year restriction. Manufacturer references list their model-year scope and any source-specific conditions.
 
-Choose **Extract definitions with AI** to process a text, CSV, TSV or JSON source. Enter default vehicle details if the source omits them. Review the extracted rows before saving. Each OEM definition requires a make, model, model-year range, code and description. Setup must have an OpenAI API key and model that supports JSON responses. The source goes to OpenAI and API charges may apply.
+Choose **Extract definitions with AI** to process a text, CSV, TSV or JSON source. Enter default vehicle details if the source omits them. Review the extracted rows before saving. Each OEM definition requires a make, model, model-year range, code and description. In **Configuration**, set an OpenAI API key and a model that supports JSON responses. The source goes to OpenAI and API charges may apply.
 
 For a diagnostic scan import, use **Show scan JSON format** for the required schema. Preserve module names, raw codes, fault status and source coverage.
 
@@ -301,11 +301,11 @@ Tests also cover multi-ECU CAN frames, CAN DTC counts, ISO-TP VIN assembly, inco
 
 ## Vehicle Scans (Phase 1 testing)
 
-Open **Vehicle Scans** to search by VIN, plate, owner or vehicle details. Add a draft vehicle, take or upload photos, and attach documents. Create named accounts under **Setup → Staff and location policy**. See [Deployment](DEPLOYMENT.md) for private storage, HTTPS and backups, and [Testing](TESTING.md) for the shop acceptance workflow.
+Open **Vehicle Scans** to search by VIN, plate, owner or vehicle details. Add a draft vehicle, take or upload photos, and attach documents. Create named accounts under **Configuration → Staff and location policy**. See [Deployment](DEPLOYMENT.md) for private storage, HTTPS and backups, and [Testing](TESTING.md) for the shop acceptance workflow.
 
 ## Scanner registry and diagnostic history
 
-Open **Scanner Inventory** to register a BLE address or serial port, or connect through **Adapter & vehicle** to register the hardware automatically. The scanner keeps its OBD number and QR label when moved. Generate the QR label from the LAN address staff will use. It opens an authenticated scanner profile.
+Open **Scanner Inventory** to register a BLE address or serial port, or connect through **Add a Vehicle** to register the hardware automatically. The scanner keeps its OBD number and QR label when moved. Generate the QR label from the LAN address staff will use. It opens an authenticated scanner profile.
 
 Choose **Read and verify VIN** to identify the connected vehicle. Matching VINs open existing dossiers. A newly detected VIN can create a minimal dossier, and an administrator can confirm attaching a verified VIN to a selected draft. A move or an occupied assignment goes to administrator review. VIN-less vehicles can have an unverified assignment. Their dossier scan stays blocked until the adapter reports the VIN.
 
