@@ -1,6 +1,6 @@
 # Internal API
 
-Send `X-Apex-Client: 1` on POST requests and use the session cookie from `POST /api/login`. Supply `username` and `password`. When the session reports `mustChangePassword`, submit matching `password` and `confirmation` to `POST /api/password` to activate the session. `GET /api/session` returns the current identity. Dossier resources require login on localhost and the LAN.
+Send `X-Apex-Client: 1` on POST and DELETE requests and use the session cookie from `POST /api/login`. Supply `username` and `password`. When the session reports `mustChangePassword`, submit matching `password` and `confirmation` to `POST /api/password` to activate the session. `GET /api/session` returns the current identity. Dossier resources require login on localhost and the LAN.
 
 | Endpoint | Operation |
 | --- | --- |
@@ -8,10 +8,11 @@ Send `X-Apex-Client: 1` on POST requests and use the session cookie from `POST /
 | POST /api/dossiers | Create a dossier with optional normalized VIN or draft vehicle details. |
 | GET/POST /api/dossiers/UUID | Read or edit a dossier. Includes ownership, notes, visits, scans and media. |
 | POST /api/dossiers/UUID/note or /visit | Add a note or explicit documentation visit using `value`. |
-| POST /api/dossiers/UUID/media | Raw file body, up to 50 MiB. Set `X-Upload-Metadata` to URI-encoded JSON containing `name`, `kind` (photo or document), optional `caption`, `category`, `visitId`, `manualLocation` and `uploadLocation` with latitude, longitude and accuracy. |
+| POST /api/dossiers/UUID/media | Raw file body, up to 50 MiB or 128 MiB for `.dng` photos. Set `X-Upload-Metadata` to URI-encoded JSON containing `name`, `kind` (photo or document), optional `caption`, `category`, `visitId`, `manualLocation` and `uploadLocation` with latitude, longitude and accuracy. |
 | GET /api/media/UUID/original | Download the original as an attachment. |
 | GET /api/media/UUID/thumb.jpg or /preview.jpg | View a generated photo derivative. |
 | POST /api/media/UUID/metadata | Revise caption, category, visit or manual location with audit history. |
+| DELETE /api/media/UUID | Permanently delete a photo and its generated previews. Available to the uploader and administrators. |
 | GET/POST /api/dossiers/policy | Read categories and GPS flag policy, or change `flagMissingGps` as administrator. |
 | GET/POST /api/staff | List or create named accounts as administrator. |
 | GET /api/staff/storage | Read original file count, stored original bytes and available disk space as administrator. |

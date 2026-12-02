@@ -36,6 +36,21 @@ def photo(format, metadata=True):
     return output.getvalue()
 
 
+def dng_photo():
+    tiff = TiffImagePlugin.ImageFileDirectory_v2()
+    tiff[262] = 32803  # Color filter array
+    tiff[272] = 'Test DNG camera'
+    tiff[33421] = (2, 2)
+    tiff[33422] = b'\x00\x01\x01\x02'
+    tiff[50706] = b'\x01\x04\x00\x00'  # DNGVersion
+    tiff[50707] = b'\x01\x01\x00\x00'
+    tiff[50708] = 'Test DNG camera'
+    tiff[50717] = 65535
+    output = io.BytesIO()
+    Image.new('I;16', (96, 64), 2000).save(output, 'TIFF', tiffinfo=tiff)
+    return output.getvalue()
+
+
 class DossierTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -172,6 +187,47 @@ class DossierTests(unittest.TestCase):
             self.assertEqual(self.request(path + variant)[0], 401)
             self.assertEqual(self.request(path + variant, cookie=tech)[0], 200)
         self.api(path + '/metadata', {'caption': 'Edited by uploader'}, 200, tech)
+
+    def test_raw_dng_upload_creates_previews_and_preserves_the_original(self):
+        v = self.vehicle()
+        original = dng_photo()
+        item = self.upload(v, original, 'IMG_0001.DNG')
+        self.assertEqual(item['contentType'], 'image/x-adobe-dng')
+        self.assertEqual((item['width'], item['height']), (96, 64))
+        self.assertEqual(item['exifDetails']['Camera model'], 'Test DNG camera')
+        path = '/api/media/' + item['id']
+        self.assertEqual(self.request(path + '/original', cookie=self.admin)[2], original)
+        for variant in ('/thumb.jpg', '/preview.jpg'):
+            status, _, preview = self.request(path + variant, cookie=self.admin)
+            self.assertEqual(status, 200)
+            with Image.open(io.BytesIO(preview)) as image:
+                self.assertEqual(image.format, 'JPEG')
+                self.assertFalse(image.getexif())
+        self.upload(v, photo('TIFF', metadata=False), 'renamed.dng', expected=400)
+        self.upload(v, original[:4], 'truncated.dng', expected=400)
+
+    def test_delete_photo_removes_its_files_and_checks_uploader_permissions(self):
+        user = self.change_password(self.login('user', '123456'), 'example-user-passphrase')
+        v = self.vehicle()
+        own_photo = self.upload(v, photo('JPEG'), cookie=user)
+        admin_photo = self.upload(v, photo('PNG'), 'admin.png')
+        another_photo = self.upload(v, photo('JPEG'), 'another.jpg', cookie=user)
+        document = self.upload(v, b'example document', 'archive.txt', kind='document')
+        own_path = '/api/media/' + own_photo['id']
+        admin_path = '/api/media/' + admin_photo['id']
+        self.assertEqual(self.request(own_path, method='DELETE')[0], 401)
+        self.assertEqual(self.request(admin_path, cookie=user, method='DELETE')[0], 403)
+        self.assertEqual(self.request('/api/media/' + document['id'], cookie=self.admin, method='DELETE')[0], 404)
+        self.assertEqual(self.request(own_path, cookie=user, method='DELETE')[0], 200)
+        self.assertEqual(self.request('/api/media/' + another_photo['id'], cookie=self.admin, method='DELETE')[0], 200)
+        self.assertEqual(self.request(own_path, cookie=user, method='DELETE')[0], 404)
+        self.assertEqual(self.request(own_path + '/original', cookie=self.admin)[0], 404)
+        media_dir = self.root / 'private-media' / v['id']
+        self.assertEqual({entry.name for entry in media_dir.iterdir()}, {admin_photo['id'], document['id']})
+        dossier = self.api('/api/dossiers/' + v['id'])
+        self.assertEqual({item['id'] for item in dossier['media']}, {admin_photo['id'], document['id']})
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM dossier_audit WHERE action='photo_deleted'")
+                         .fetchone()[0], 2)
 
     def test_delete_scan_removes_its_artifacts_but_preserves_vehicle_and_other_scans(self):
         vehicle = self.api('/api/dossiers?q=901234')[0]

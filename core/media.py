@@ -1,21 +1,29 @@
 """Private evidence storage. Uploaded bytes and generated previews have separate lifecycles."""
 from datetime import datetime
 import hashlib
+from io import BytesIO
 import json
 import math
 import os
 from pathlib import Path
 import shutil
+import struct
 import tempfile
 import threading
 
 from .dossiers import clean, now, uid
 
 MAX_BYTES = 50 * 1024 * 1024
+MAX_DNG_BYTES = 128 * 1024 * 1024
+MAX_PHOTO_PIXELS = 64_000_000
 MIN_FREE_BYTES = 256 * 1024 * 1024
 PHOTO_TYPES = {'JPEG': 'image/jpeg', 'PNG': 'image/png', 'HEIF': 'image/heif'}
 CATEGORIES = ('Arrival condition', 'Departure condition', 'Existing damage', 'New damage',
               'Mechanical', 'Parts', 'Interior', 'Exterior', 'Service documentation', 'Miscellaneous')
+
+
+class UploadSizeError(ValueError):
+    pass
 
 
 def location(latitude, longitude, source, accuracy=None):
@@ -89,36 +97,79 @@ def exif_details(exif, fields):
     return details
 
 
+def dng_preview(original, orientation):
+    from PIL import Image, ImageOps
+    import rawpy
+
+    try:
+        with rawpy.imread(str(original)) as raw:
+            width, height = raw.sizes.width, raw.sizes.height
+            if raw.sizes.raw_width * raw.sizes.raw_height > MAX_PHOTO_PIXELS:
+                raise ValueError('Photo exceeds 64 megapixels.')
+            try:
+                thumbnail = raw.extract_thumb()
+            except (rawpy.LibRawNoThumbnailError, rawpy.LibRawUnsupportedThumbnailError):
+                return width, height, Image.fromarray(raw.postprocess(half_size=True, use_camera_wb=True))
+            if thumbnail.format == rawpy.ThumbFormat.JPEG:
+                preview = Image.open(BytesIO(thumbnail.data))
+                preview.draft('RGB', (1600, 1600))
+            else:
+                preview = Image.fromarray(thumbnail.data)
+            with preview:
+                if orientation and 274 not in preview.getexif():
+                    preview.getexif()[274] = orientation
+                return width, height, ImageOps.exif_transpose(preview).convert('RGB')
+    except rawpy.LibRawError as exc:
+        raise ValueError('This DNG photo could not be decoded.') from exc
+
+
+def photo_metadata(exif):
+    fields = exif.get_ifd(34665)
+    captured, zone = capture_time(fields.get(36867, exif.get(36867)),
+                                  fields.get(36881, exif.get(36881)),
+                                  fields.get(37521, exif.get(37521)))
+    return {'capturedAt': captured, 'captureTimezone': zone, 'captureLocation': exif_location(exif.get_ifd(34853)),
+            'exifPresent': bool(exif), 'exifDetails': exif_details(exif, fields)}
+
+
 def inspect_photo(original, temporary):
     from PIL import Image, ImageOps, UnidentifiedImageError
     from pillow_heif import register_heif_opener
 
     register_heif_opener()
     try:
-        with Image.open(original) as image:
-            if image.format not in PHOTO_TYPES:
-                raise ValueError('Choose a JPEG, PNG or HEIC/HEIF photo.')
-            if image.width * image.height > 64_000_000:
-                raise ValueError('Photo exceeds 64 megapixels.')
-            exif = image.getexif()
-            fields = exif.get_ifd(34665)
-            gps = exif.get_ifd(34853)
-            captured, zone = capture_time(fields.get(36867, exif.get(36867)),
-                                          fields.get(36881, exif.get(36881)),
-                                          fields.get(37521, exif.get(37521)))
-            capture_location = exif_location(gps)
-            # The complete original metadata remains embedded in the untouched original.
-            metadata = {'contentType': PHOTO_TYPES[image.format], 'width': image.width, 'height': image.height,
-                        'capturedAt': captured, 'captureTimezone': zone, 'captureLocation': capture_location,
-                        'exifPresent': bool(exif), 'exifDetails': exif_details(exif, fields)}
-            preview = ImageOps.exif_transpose(image).convert('RGB')
+        with original.open('rb') as stream:
+            is_tiff = stream.read(4) in (b'II*\x00', b'MM\x00*')
+            stream.seek(0)
+            if is_tiff:
+                # Read DNG metadata even when the first TIFF image contains raw sensor data.
+                exif = Image.Exif()
+                exif.load_from_fp(stream)
+                if not exif.get(50706):  # DNGVersion
+                    raise ValueError('Choose a JPEG, PNG, HEIC/HEIF or DNG photo.')
+                width, height, preview = dng_preview(original, exif.get(274))
+                content_type = 'image/x-adobe-dng'
+                metadata = photo_metadata(exif)
+            else:
+                if original.stat().st_size > MAX_BYTES:
+                    raise UploadSizeError('Only DNG photos can exceed 50 MiB.')
+                with Image.open(stream) as image:
+                    if image.format not in PHOTO_TYPES:
+                        raise ValueError('Choose a JPEG, PNG, HEIC/HEIF or DNG photo.')
+                    if image.width * image.height > MAX_PHOTO_PIXELS:
+                        raise ValueError('Photo exceeds 64 megapixels.')
+                    width, height = image.size
+                    content_type = PHOTO_TYPES[image.format]
+                    metadata = photo_metadata(image.getexif())
+                    preview = ImageOps.exif_transpose(image).convert('RGB')
+        with preview:
             preview.info.clear()
             preview.thumbnail((1600, 1600))
             preview.save(temporary / 'preview.jpg', quality=85)
             preview.thumbnail((360, 360))
             preview.save(temporary / 'thumb.jpg', quality=82)
-            return metadata
-    except (OSError, UnidentifiedImageError, Image.DecompressionBombError, SyntaxError) as exc:
+        return {**metadata, 'contentType': content_type, 'width': width, 'height': height}
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError, SyntaxError, struct.error) as exc:
         raise ValueError('This photo could not be decoded.') from exc
 
 
@@ -130,17 +181,19 @@ class Media:
 
     def upload(self, vehicle_id, stream, length, options, actor):
         self.dossiers.get(vehicle_id)
-        if not 0 < length <= MAX_BYTES:
-            raise ValueError('Each upload must contain 1 byte to 50 MB.')
+        filename = clean(options.get('name', ''), 255, 'Filename').replace('\\', '/').rsplit('/', 1)[-1]
+        is_dng = options.get('kind') == 'photo' and filename.lower().endswith('.dng')
+        limit = MAX_DNG_BYTES if is_dng else MAX_BYTES
+        if not 0 < length <= limit:
+            raise UploadSizeError(f'Each upload must contain 1 byte to {limit // (1024 * 1024)} MiB.')
         if not self.slots.acquire(blocking=False):
             raise ValueError('The server is processing other uploads. Retry this file shortly.')
         try:
-            return self.store_upload(vehicle_id, stream, length, options, actor)
+            return self.store_upload(vehicle_id, stream, length, options, actor, filename)
         finally:
             self.slots.release()
 
-    def store_upload(self, vehicle_id, stream, length, options, actor):
-        filename = clean(options.get('name', ''), 255, 'Filename').replace('\\', '/').rsplit('/', 1)[-1]
+    def store_upload(self, vehicle_id, stream, length, options, actor, filename):
         kind = options.get('kind')
         if not filename or kind not in ('photo', 'document'):
             raise ValueError('Choose a photo or document with a filename.')

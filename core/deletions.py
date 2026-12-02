@@ -1,4 +1,4 @@
-"""Remove vehicle records and diagnostic sessions with retryable file cleanup."""
+"""Remove archived records with retryable file cleanup."""
 
 from pathlib import Path
 import shutil
@@ -84,6 +84,20 @@ class Deletions:
                 self.db.execute(f'DELETE FROM {table} WHERE vehicle_id=?', (vehicle_id,))
             self.db.execute('DELETE FROM dossiers WHERE id=?', (vehicle_id,))
             self.dossiers.audit(None, actor, 'vehicle_deleted', {'id': vehicle_id})
+        return self.clean_files()
+
+    def photo(self, media_id, actor):
+        with self.store.lock, self.db:
+            row = self.db.execute("SELECT vehicle_id,uploader FROM dossier_media WHERE id=? AND kind='photo'",
+                                  (media_id,)).fetchone()
+            if row is None:
+                raise LookupError('Photo not found.')
+            vehicle_id, uploader = row
+            if actor['role'] != 'admin' and actor['id'] != uploader:
+                raise PermissionError('Only the uploader or an administrator can delete this photo.')
+            self.db.execute("INSERT OR IGNORE INTO deletion_files VALUES('media',?)", (f'{vehicle_id}/{media_id}',))
+            self.db.execute('DELETE FROM dossier_media WHERE id=?', (media_id,))
+            self.dossiers.audit(vehicle_id, actor['id'], 'photo_deleted', {'id': media_id})
         return self.clean_files()
 
     def scan(self, scan_id, actor):

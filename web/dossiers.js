@@ -107,6 +107,7 @@
   function photoCard(item, v) {
     const visit = v.visits.find(entry => entry.id === item.visitId);
     const photo = item.kind === 'photo';
+    const canManage = user.role === 'admin' || item.uploader === user.id;
     return `<article class="dossier-media">
       ${photo ? `<a href="${mediaUrl(item.id, 'preview.jpg')}" target="_blank" rel="noopener">
         <img loading="lazy" src="${mediaUrl(item.id, 'thumb.jpg')}" alt="${E(item.caption || item.filename)}"></a>` : ''}
@@ -128,7 +129,8 @@
       </details>
       <a href="${mediaUrl(item.id, 'original')}">Download original</a>
       ${photo ? `<label class="check"><input type="checkbox" data-compare="${E(item.id)}" ${comparison.has(item.id) ? 'checked' : ''}> Compare</label>` : ''}
-      ${user.role === 'admin' || item.uploader === user.id ? `<button type="button" class="text-button" data-revise="${E(item.id)}">Edit description</button>` : ''}
+      ${canManage ? `<button type="button" class="text-button" data-revise="${E(item.id)}">Edit description</button>` : ''}
+      ${photo && canManage ? `<button type="button" class="text-button danger" data-delete-photo="${E(item.id)}">Delete photo</button>` : ''}
     </article>`;
   }
 
@@ -139,7 +141,7 @@
       <p class="muted">${E([v.owner, v.plate, v.jurisdiction, v.color, v.trim, v.engine].filter(Boolean).join(' · '))}</p></div>
       <div class="actions">
         <button type="button" id="dossier-add-photos" class="button primary">Upload photos</button>
-        <input id="dossier-photo-picker" type="file" accept="image/*" multiple hidden>
+        <input id="dossier-photo-picker" type="file" accept="image/*,.dng" multiple hidden>
         ${user.role === 'admin' ? '<button type="button" id="dossier-edit-button" class="button secondary">Edit vehicle</button><button type="button" id="dossier-delete-button" class="button secondary danger">Delete vehicle</button>' : ''}
       </div></div>
       <p id="dossier-upload-progress" role="status"></p>
@@ -335,6 +337,25 @@
     renderMedia();
   };
   detail.onclick = event => {
+    const deletion = event.target.closest('[data-delete-photo]');
+    if (deletion) {
+      const id = deletion.dataset.deletePhoto;
+      const item = vehicle.media.find(entry => entry.id === id);
+      if (!item || !window.confirm(`Permanently delete ${item.filename} from this vehicle?`)) return;
+      action(deletion, async () => {
+        const result = await deleteRecord('/media/' + encodeURIComponent(id));
+        if (vehicle?.id === item.vehicleId) {
+          vehicle.media = vehicle.media.filter(entry => entry.id !== id);
+          comparison.delete(id);
+          const count = $('#dossier-media-count');
+          if (count) count.textContent = '(' + vehicle.media.length + ')';
+          if ($('#dossier-photos')?.open) renderMedia();
+        }
+        toast(result.warning || 'Photo deleted.', Boolean(result.warning));
+        await find();
+      });
+      return;
+    }
     const revision = event.target.closest('[data-revise]');
     if (!revision) return;
     const item = vehicle.media.find(m => m.id === revision.dataset.revise);

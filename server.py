@@ -32,7 +32,7 @@ from core.bluetooth import ADAPTER, DEVICE, Bluetooth
 from core.deletions import Deletions
 from core.fleet import Fleet
 from core.dossiers import Dossiers, now
-from core.media import CATEGORIES, MAX_BYTES, Media
+from core.media import CATEGORIES, Media, UploadSizeError
 from core.notifications import Notifications
 from core.pi_system import PiSystem
 from core.scan_worker import ScanWorker
@@ -449,14 +449,19 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
         def do_DELETE(self):
             if not self.allowed(write=True):
                 return
-            if not self.user or self.user['role'] != 'admin':
-                return self.json({'error': 'An administrator account is required.'}, 403)
             path = urlparse(self.path).path
-            match = re.fullmatch(r'/api/(dossiers|scans|adapters)/([0-9a-f-]{36})', path)
-            if not match:
-                return self.json({'error': 'Not found.'}, 404)
             try:
+                match = re.fullmatch(r'/api/media/([0-9a-f-]{36})', path)
+                if match:
+                    return self.json(deletions.photo(match[1], self.user))
+                if not self.user or self.user['role'] != 'admin':
+                    return self.json({'error': 'An administrator account is required.'}, 403)
+                match = re.fullmatch(r'/api/(dossiers|scans|adapters)/([0-9a-f-]{36})', path)
+                if not match:
+                    return self.json({'error': 'Not found.'}, 404)
                 return self.json(run(delete_record(match[1], match[2], self.user['id'])))
+            except PermissionError as exc:
+                return self.json({'error': str(exc)}, 403)
             except LookupError as exc:
                 return self.json({'error': str(exc)}, 404)
             except ValueError as exc:
@@ -472,8 +477,6 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                 length = int(self.headers.get('Content-Length', '0'))
                 match = re.fullmatch(r'/api/dossiers/([0-9a-f-]{36})/media', path)
                 if match:
-                    if not 0 < length <= MAX_BYTES:
-                        return self.json({'error': 'Each upload must contain 1 byte to 50 MB.'}, 413)
                     options = json.loads(unquote(self.headers.get('X-Upload-Metadata', '{}')))
                     if not isinstance(options, dict):
                         raise ValueError('Invalid upload metadata.')
@@ -663,6 +666,8 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                 if match:
                     return self.json(research.start(match[1]))
                 self.json({'error': 'Not found.'}, 404)
+            except UploadSizeError as exc:
+                self.json({'error': str(exc)}, 413)
             except (ValueError, LookupError, KeyError, TypeError, ConnectionError) as exc:
                 self.json({'error': str(exc)}, 400)
             except ModuleNotFoundError:
