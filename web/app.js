@@ -8,6 +8,7 @@ const date = (v) => v ? new Date(v).toLocaleString(undefined, {dateStyle:'medium
 const fleetDate = (v) => v ? new Date(v).toLocaleString(undefined, {year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',timeZoneName:'short'}) : '';
 const safeURL = (v) => {try {const u = new URL(v); return ['http:','https:'].includes(u.protocol) ? u.href : '#';} catch {return '#';}};
 let toastTimer, refreshRunning = false;
+let lastHistoryRefresh = 0, lastFleetRefresh = 0;
 
 function toast(message, error=false) { const el = $('#toast'); el.textContent = message; el.classList.toggle('error', error); el.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.hidden=true, error ? 12000 : 5000); }
 async function api(path, body, fileType) {
@@ -42,6 +43,7 @@ function signedIn(session) {
   document.body.classList.toggle('regular-user', session.user?.role === 'user');
   $('#login-screen').hidden = true;
   $('#sign-out').hidden = !session.required;
+  revealCurrentTab();
   if(location.hash==='#setup/fleet')$('#fleet').scrollIntoView({block:'start'});
   if(session.user?.role==='user' && state.view==='notifications')view('workspace');
 }
@@ -84,24 +86,41 @@ async function action(button, task) {
   try { await task(); } catch (e) {toast(e.message, true);}
   finally {state.busy=false; button.textContent=old; button.disabled=false; await refresh();}
 }
+function revealCurrentTab() {
+  const navigation = $('.sidebar nav');
+  const activeTab = navigation.querySelector('[aria-current="page"]');
+  if (activeTab && navigation.scrollWidth > navigation.clientWidth) {
+    navigation.scrollLeft = activeTab.offsetLeft - (navigation.clientWidth - activeTab.offsetWidth) / 2;
+  }
+}
 function view(name) {
   const [page, target] = name.split('/');
   const fleetSetup = page === 'fleet' || (page === 'setup' && target === 'fleet');
   const returnToSetup = !fleetSetup && page === 'setup' && location.hash === '#setup/fleet';
   name = fleetSetup ? 'setup' : document.getElementById(page)?.classList.contains('view') ? page : 'workspace';
   if(name==='notifications' && state.user?.role==='user')name='workspace';
+  const pageChanged = state.view !== name;
   state.viewTarget = ['scanners', 'dossiers'].includes(name) && /^[0-9a-f-]{36}$/.test(target || '') ? target : null;
   state.view=name; $$('.view').forEach(el=>el.classList.toggle('active',el.id===name));
-  $$('.nav').forEach(el=>el.classList.toggle('active',el.dataset.view===name));
+  $$('.nav').forEach(el=>{
+    const active = el.dataset.view === name;
+    el.classList.toggle('active', active);
+    if (active) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
+  });
+  if (pageChanged) revealCurrentTab();
   $('#view-name').textContent = ({workspace:'Overview',connection:'Adapter & vehicle',dossiers:'Vehicle Scans',scanners:'Scanner Inventory',special:'Special Functions',library:'DTC reference library',notifications:'Notifications',setup:'Setup'})[name];
   const hash = fleetSetup ? '#setup/fleet' : '#'+name+(state.viewTarget ? '/'+state.viewTarget : '');
   if(location.hash!==hash)history.replaceState(null,'',hash);
+  if(pageChanged && !fleetSetup)window.scrollTo(0,0);
   document.dispatchEvent(new CustomEvent('obd-view',{detail:name}));
+  if(pageChanged && state.status)refresh();
   if(fleetSetup && state.authenticated)$('#fleet').scrollIntoView({block:'start'});
   if(returnToSetup)$('#setup').scrollIntoView({block:'start'});
 }
 document.addEventListener('click',e=>{const target=e.target.closest('[data-view]');if(target)view(target.dataset.view);});
 window.addEventListener('hashchange',()=>view(location.hash.slice(1)));
+window.addEventListener('resize',revealCurrentTab);
 
 function readingsHTML(values) {
   return (values || []).map(v=>`<div class="reading"><span>${E(v.label || 'PID ' + v.pid)}</span><strong>${E(v.value)}</strong><small>${E(v.unit)}</small><span class="ecu">ECU ${E(v.ecu || 'unknown')} · PID ${E(v.pid)}</span></div>`).join('');
@@ -221,7 +240,15 @@ function renderBluetooth() {
   $('#pi-bluetooth').hidden=!b.available;
   $('#bluetooth-error').textContent=b.error||'';
   const signature=JSON.stringify(b.controllers);
-  if($('#bluetooth-controller').dataset.signature!==signature){$('#bluetooth-controller').innerHTML=b.controllers.map(c=>`<option value="${E(c.id)}">${E(c.name)} · ${E(c.address)} · ${c.powered?'On':'Off'}</option>`).join('');$('#bluetooth-controller').value=b.controller||'';$('#bluetooth-controller').dataset.signature=signature;}
+  const controller=$('#bluetooth-controller');
+  if(controller.dataset.signature!==signature){
+    const selection=controller.value;
+    const labels={onboard:'Internal Pi Bluetooth',usb:'External USB Bluetooth',unknown:'Bluetooth radio'};
+    controller.replaceChildren(...b.controllers.map(c=>new Option(
+      [labels[c.hardware] || labels.unknown,c.product || c.name,c.id.split('/').pop(),c.address,c.powered?'On':'Off'].filter(Boolean).join(' · '),c.id)));
+    controller.value=b.controllers.some(c=>c.id===selection)?selection:b.controller||'';
+    controller.dataset.signature=signature;
+  }
   const radio=b.controllers.find(c=>c.id===$('#bluetooth-controller').value);
   $('#bluetooth-controller').disabled=state.busy || state.status?.adapter.connected || b.pairing.status==='pairing';
   $('#bluetooth-power').textContent=radio?.powered?'Turn Bluetooth off':'Turn Bluetooth on';
@@ -321,18 +348,43 @@ function renderScan() {
   $('#research').addEventListener('click',e=>action(e.target,async()=>{await api('/scans/'+s.id+'/research',{});await selectScan(s.id,false);toast('Research started. The report will appear here.');}));
 }
 
-async function refresh() {
-  if(refreshRunning || !state.authenticated)return;refreshRunning=true;
+async function refresh(force = true) {
+  if(refreshRunning || !state.authenticated || (!force && document.hidden))return;
+  refreshRunning=true;
   try {
-    const [status,vehicles,bluetooth,fleet,events]=await Promise.all([api('/status'),api('/vehicles'),api('/bluetooth'),api('/fleet'),api('/fleet/events?limit=100'+(state.fleetCursor==null?'':'&after='+state.fleetCursor))]);
-    const scans=vehicles.flatMap(v=>v.scans);
-    state.status=status;state.scans=scans;state.vehicles=vehicles;state.bluetooth=bluetooth;
-    state.fleet=fleet;state.fleetEvents=[...state.fleetEvents,...events.events].slice(-200);state.fleetCursor=events.nextCursor;
-    if(bluetooth.available)state.devices=[...bluetooth.devices,...state.devices.filter(d=>d.transport==='serial')];
-    renderStatus();renderHistory();renderBluetooth();renderDevices();renderFleet();
-    if($('#adapter-trace-panel').open)$('#adapter-trace').textContent=JSON.stringify(await api('/adapter/trace'),null,2);
+    const started = Date.now();
+    const historyDue = force || !state.status || (state.view === 'workspace' && started - lastHistoryRefresh >= 10000);
+    const fleetDue = state.view === 'setup' && (force || started - lastFleetRefresh >= 6000);
+    const [status,vehicles,bluetooth,fleet,events]=await Promise.all([
+      api('/status'),
+      historyDue ? api('/vehicles') : null,
+      state.view === 'connection' ? api('/bluetooth') : null,
+      fleetDue ? api('/fleet') : null,
+      fleetDue ? api('/fleet/events?limit=100'+(state.fleetCursor==null?'':'&after='+state.fleetCursor)) : null
+    ]);
+    state.status=status;
+    if(vehicles){
+      state.vehicles=vehicles;
+      state.scans=vehicles.flatMap(v=>v.scans);
+      lastHistoryRefresh=started;
+      renderHistory();
+    }
+    if(bluetooth){
+      state.bluetooth=bluetooth;
+      if(bluetooth.available)state.devices=[...bluetooth.devices,...state.devices.filter(d=>d.transport==='serial')];
+      renderBluetooth();renderDevices();
+    }
+    if(fleet){
+      state.fleet=fleet;
+      state.fleetEvents=[...state.fleetEvents,...events.events].slice(-200);
+      state.fleetCursor=events.nextCursor;
+      lastFleetRefresh=started;
+      renderFleet();
+    }
+    renderStatus();
+    if(state.view === 'connection' && $('#adapter-trace-panel').open)$('#adapter-trace').textContent=JSON.stringify(await api('/adapter/trace'),null,2);
     if(state.selected) {
-      const entry=scans.find(s=>s.id===state.selected.id);
+      const entry=vehicles && state.scans.find(s=>s.id===state.selected.id);
       if(entry && (JSON.stringify(entry.research)!==JSON.stringify(state.selected.research) || JSON.stringify(entry.vehicle)!==JSON.stringify(state.selected.vehicle) || sessionsForScan(entry.id)!==$('#scan-detail').dataset.sessions)) await selectScan(entry.id,false);
       const a=status.adapter;
       if(a.scanId===state.selected.id && a.latest.length && $('#detail-readings'))$('#detail-readings').innerHTML=readingsHTML(a.latest);
@@ -626,6 +678,60 @@ storageForm.addEventListener('submit',async event=>{
   }
 });
 
+const piMaintenance = $('#pi-maintenance');
+const piUpdate = $('#pi-update');
+const piReboot = $('#pi-reboot');
+const piMessage = $('#pi-maintenance-status');
+
+async function loadPiSystem() {
+  const status = await api('/system');
+  piMaintenance.hidden = state.status?.platform !== 'linux' && !status.available;
+  piUpdate.disabled = !status.available || !status.canUpdate || status.updating;
+  piReboot.disabled = !status.available || status.updating;
+  if (!status.available) piMessage.textContent = 'Run the Pi service installer to enable maintenance.';
+  else if (status.updating) piMessage.textContent = 'Updating from GitHub…';
+  else if (status.result && status.result !== 'success') piMessage.textContent =
+    'The last update failed. See journalctl -u obdwhiz-update.service on the Pi.';
+  else if (!status.canUpdate) piMessage.textContent = 'GitHub updates require a Git checkout.';
+  else piMessage.textContent = '';
+  return status;
+}
+
+async function waitForPiUpdate(previous) {
+  for (let i = 0; i < 450 && state.authenticated; i++) {
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    try {
+      const status = await loadPiSystem();
+      if (!status.updating && status.lastStarted !== previous) {
+        if (status.result === 'success') piMessage.textContent = 'Update finished. ProActive is restarting.';
+        return;
+      }
+      piUpdate.disabled = piReboot.disabled = true;
+      piMessage.textContent = 'Updating from GitHub…';
+    } catch {
+      // A successful install briefly closes the HTTP listener.
+    }
+  }
+  if (state.authenticated) await loadPiSystem();
+}
+
+async function piMaintenanceAction(action) {
+  const reboot = action === 'reboot';
+  if (!window.confirm(reboot ? 'Reboot the Raspberry Pi now?' : 'Pull the latest release from GitHub and restart ProActive?')) return;
+  try {
+    const status = await loadPiSystem();
+    piUpdate.disabled = piReboot.disabled = true;
+    await api('/system', {action});
+    piMessage.textContent = reboot ? 'Reboot requested. Reopen ProActive when the Pi is back.' : 'Updating from GitHub…';
+    if (!reboot) await waitForPiUpdate(status.lastStarted);
+  } catch (error) {
+    await loadPiSystem().catch(() => {});
+    piMessage.textContent = error.message;
+  }
+}
+piUpdate.onclick = () => piMaintenanceAction('update');
+piReboot.onclick = () => piMaintenanceAction('reboot');
+
 function renderSMTP(config) {
   for(const name of ['host','port','security','sender','username'])smtpForm.elements[name].value=config[name];
   smtpForm.elements.password.value='';
@@ -727,14 +833,18 @@ document.addEventListener('obd-view',event=>{
   if(event.detail==='notifications')loadNotifications().catch(error=>toast(error.message,true));
   if(event.detail==='setup') {
     if(!smtpLoaded)api('/smtp').then(renderSMTP).catch(error=>toast(error.message,true));
-    if(state.user?.role==='admin')loadStorage().catch(error=>toast(error.message,true));
+    if(state.user?.role==='admin') {
+      loadStorage().catch(error=>toast(error.message,true));
+      loadPiSystem().catch(error=>toast(error.message,true));
+    }
   }
 });
 setInterval(()=>{
-  if(state.authenticated && state.view==='notifications')loadNotifications().catch(()=>{});
+  if(state.authenticated && !document.hidden && state.view==='notifications')loadNotifications().catch(()=>{});
 },10000);
 
 try{const v=JSON.parse(localStorage.getItem('apex-vehicle')||'null');if(v)fillVehicle(v,v.vin);}catch{}
 view(location.hash.slice(1)||'workspace');
 api('/session').then(async session=>{if (!session.authenticated || session.user?.mustChangePassword) { showLogin(Boolean(session.user?.mustChangePassword), session.user?.username || ''); return; } signedIn(session);document.dispatchEvent(new CustomEvent('obd-view',{detail:state.view}));await refresh();const latest=[...state.scans].sort((a,b)=>Number(a.demo)-Number(b.demo)||b.createdAt.localeCompare(a.createdAt))[0];if(latest && !state.selected)await selectScan(latest.id,false);}).catch(e=>toast(e.message,true));
-setInterval(refresh,2000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden)refresh(); });
+setInterval(()=>refresh(false),2000);

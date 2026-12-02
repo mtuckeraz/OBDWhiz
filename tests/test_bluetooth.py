@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from core.bluetooth import ADAPTER, DEVICE, Bluetooth, make_agent
+from core.bluetooth import ADAPTER, DEVICE, Bluetooth, make_agent, radio_hardware
 
 
 RADIO = '/org/bluez/hci0'
@@ -18,6 +18,25 @@ ADDRESS = 'AA:BB:CC:DD:EE:FF'
 
 
 class BluetoothTests(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux sysfs hardware layout')
+    def test_radio_classification_uses_bus_instead_of_controller_number(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            usb = root / 'devices/usb1/1-1'
+            serial = root / 'devices/serial0/serial0-0'
+            usb.mkdir(parents=True)
+            serial.mkdir(parents=True)
+            (root / 'bus/usb').mkdir(parents=True)
+            (usb / 'subsystem').symlink_to(root / 'bus/usb')
+            (usb / 'idVendor').write_text('1234', encoding='ascii')
+            (usb / 'product').write_text('USB Radio\n', encoding='ascii')
+            for name, target in (('hci0', usb), ('hci1', serial)):
+                (root / name).mkdir()
+                (root / name / 'device').symlink_to(target)
+            self.assertEqual(radio_hardware('/org/bluez/hci0', root), ('usb', 'USB Radio'))
+            self.assertEqual(radio_hardware('/org/bluez/hci1', root), ('onboard', None))
+            self.assertEqual(radio_hardware('/org/bluez/hci2', root), ('unknown', None))
+
     def manager(self):
         manager = Bluetooth()
         manager.controller = RADIO

@@ -29,8 +29,10 @@ jobs:
           dbus-daemon --version
           bash -n install-pi.sh
           bash -n Start-OBDWhiz.sh
+          bash -n tools/update_pi.sh
           bash install-pi.sh --help
           node --check web/app.js
+          node --check web/scanners.js
       - name: Test diagnostics, storage, Bluetooth setup and packaging
         run: python -m unittest discover -s tests -v
       - name: Build the clean Pi release

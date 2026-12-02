@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-from tools.render_service import render
+from tools.render_service import render, render_update
 
 
 @unittest.skipUnless(sys.platform == 'linux' and shutil.which('systemd-analyze'),
@@ -39,6 +39,12 @@ class SystemdTests(unittest.TestCase):
             correct = verify(content)
             self.assertEqual(correct.returncode, 0, correct.stdout + correct.stderr)
             self.assertIn('After=bluetooth.service network.target local-fs.target', content)
+            updater = directory / 'obdwhiz-update.service'
+            updater.write_text(render_update(str(app), getpass.getuser(), grp.getgrgid(os.getgid()).gr_name),
+                               encoding='utf-8')
+            update_check = subprocess.run(['systemd-analyze', 'verify', '--man=no', str(updater)],
+                                          env=environment, capture_output=True, text=True, timeout=30)
+            self.assertEqual(update_check.returncode, 0, update_check.stdout + update_check.stderr)
             # Reproduce the original defect, ensuring this check catches it.
             broken = content.replace(f'WorkingDirectory={str(app).replace("%", "%%")}\n',
                                      f'WorkingDirectory="{str(app).replace("%", "%%")}"\n')

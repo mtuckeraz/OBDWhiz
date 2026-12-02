@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- Added administrator controls for rebooting the Pi and applying GitHub updates.
+- Distinguished onboard Bluetooth from external USB radios in discovery.
+- Added scanner deletion from Edit profile while preserving diagnostic history.
+- Added exFAT drive detection, scanner search, and view-specific browser polling.
+- Updated Bluetooth, photo, and PDF dependencies.
+
 ## Phase 1 testing milestone
 
 - Replaced shared-key browser sign-in with named Administrator and User accounts and mandatory first-login password changes.

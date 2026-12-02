@@ -34,6 +34,7 @@ from core.fleet import Fleet
 from core.dossiers import Dossiers, now
 from core.media import CATEGORIES, MAX_BYTES, Media
 from core.notifications import Notifications
+from core.pi_system import PiSystem
 from core.scan_worker import ScanWorker
 from core.scanners import SPECIAL_FUNCTIONS, ScannerRegistry
 from core.research import Research
@@ -56,6 +57,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
     access = BrowserAccess(access_key, dossiers.authenticate) if lan or authenticated or access_key else None
     research = Research(store)
     notifications = Notifications(store, research.notification_suggestions)
+    pi_system = PiSystem(ROOT)
     loop = asyncio.new_event_loop()
     def run_loop():
         try:
@@ -175,6 +177,13 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
 
     async def delete_record(kind, record_id, actor):
         async with fleet.link_lock:
+            if kind == 'adapters':
+                scanner = scanners.get(record_id)
+                if adapter.state['connected'] and adapter.connection_address == scanner['address']:
+                    raise ValueError('Disconnect this scanner before deleting it.')
+                scanner = scanners.release(record_id, actor, retire=True)
+                bluetooth.forget(scanner['transport'], scanner['address'])
+                return {'removed': True}
             if kind == 'dossiers':
                 return await asyncio.to_thread(deletions.vehicle, record_id, actor)
             if adapter.state['scanId'] == record_id and adapter.state['polling']:
@@ -242,7 +251,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                 return False
             path = urlparse(self.path).path
             self.user = access.identity(self.headers.get('Cookie')) if access else None
-            repository = path in ('/api/storage', '/api/special-functions') or path.startswith(
+            repository = path in ('/api/storage', '/api/special-functions', '/api/system') or path.startswith(
                 ('/api/dossiers', '/api/media/', '/api/staff', '/api/adapters', '/api/scan-jobs'))
             requires_login = repository or (access and path.startswith('/api/') and path not in ('/api/login', '/api/session'))
             if requires_login and not self.user:
@@ -256,7 +265,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                 self.json({'error': 'ProActive is restarting to finish a storage move.'}, 503)
                 return False
             if self.user and self.user['role'] != 'admin' and (
-                    path == '/api/storage' or path.startswith(('/api/staff', '/api/notifications', '/api/smtp')) or
+                    path in ('/api/storage', '/api/system') or path.startswith(('/api/staff', '/api/notifications', '/api/smtp')) or
                     (write and path in ('/api/settings', '/api/dossiers/policy'))):
                 self.json({'error': 'An administrator account is required.'}, 403)
                 return False
@@ -299,6 +308,8 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                     return self.json({'required': bool(access), 'authenticated': not access or bool(self.user), 'user': self.user})
                 if path == '/api/storage':
                     return self.json(storage.overview() if storage else {'available': False})
+                if path == '/api/system':
+                    return self.json(pi_system.status())
                 if path == '/api/special-functions':
                     return self.json(SPECIAL_FUNCTIONS)
                 if path == '/api/notifications':
@@ -428,7 +439,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
             if not self.user or self.user['role'] != 'admin':
                 return self.json({'error': 'An administrator account is required.'}, 403)
             path = urlparse(self.path).path
-            match = re.fullmatch(r'/api/(dossiers|scans)/([0-9a-f-]{36})', path)
+            match = re.fullmatch(r'/api/(dossiers|scans|adapters)/([0-9a-f-]{36})', path)
             if not match:
                 return self.json({'error': 'Not found.'}, 404)
             try:
@@ -529,6 +540,10 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                     return self.json({'flagMissingGps': dossiers.flag_missing_gps(body['flagMissingGps'], self.user['id'])})
                 if path == '/api/staff':
                     return self.json(dossiers.create_user(body, self.user['id']), 201)
+                if path == '/api/system':
+                    if body.get('action') not in ('update', 'reboot'):
+                        raise ValueError('Choose Update or Reboot.')
+                    return self.json(pi_system.start(body['action']), 202)
                 if path == '/api/adapters':
                     if self.user['role'] != 'admin':
                         return self.json({'error': 'Administrator access required to register scanners.'}, 403)

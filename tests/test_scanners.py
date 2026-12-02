@@ -42,6 +42,24 @@ class ScannerTests(unittest.IsolatedAsyncioTestCase):
         self.dossiers.link_scan(record)
         self.registry.link_scan(record)
 
+    async def test_removing_assigned_reader_keeps_history_and_allows_reregistration(self):
+        self.fleet.register({'address': ADDRESS, 'controller': '/org/bluez/hci0', 'name': 'EVO'})
+        self.simulate(F450)
+        self.registry.enqueue(self.scanner['id'], None, ACTOR, 'verify')
+        job = await self.execute_next()
+        self.assertIsNotNone(self.registry.get(self.scanner['id'])['assignment'])
+        self.registry.release(self.scanner['id'], 'admin', retire=True)
+        self.assertEqual(self.registry.list(), [])
+        self.assertIsNone(self.registry.find('ble', ADDRESS))
+        self.assertIsNone(self.fleet.reader(ADDRESS))
+        self.assertIsNone(self.registry.current(vehicle_id=self.ford['id']))
+        self.assertEqual(self.store.get(job['scanId'])['scannerId'], self.scanner['id'])
+        with self.assertRaisesRegex(ValueError, 'Register the scanner again'):
+            self.registry.enqueue(self.scanner['id'], None, ACTOR, 'verify')
+        restored = self.registry.register({'transport': 'ble', 'address': ADDRESS})
+        self.assertEqual(restored['id'], self.scanner['id'])
+        self.assertEqual(len(self.registry.list()), 1)
+
     def simulate(self, vin, *, fail_after_verify=False):
         self.manual.read_vin = AsyncMock(return_value=vin)
 

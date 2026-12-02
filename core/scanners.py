@@ -118,7 +118,7 @@ class ScannerRegistry:
             scan['scannerIdentifier'] = scanner['identifier']
             self.db.execute('UPDATE scans SET data=? WHERE id=?', (json.dumps(scan), scan_id))
 
-    def register(self, data, commit=True):
+    def register(self, data, commit=True, *, reactivate=True):
         transport = data.get('transport')
         address = clean(data.get('address'), 200, 'Hardware identifier')
         if transport not in ('ble', 'serial') or not address or not address.isprintable():
@@ -137,6 +137,8 @@ class ScannerRegistry:
             if row:
                 scanner_id, saved = row
                 profile = json.loads(saved)
+                if reactivate:
+                    profile.pop('retired', None)
                 if not commit:
                     fields = {k: v for k, v in fields.items() if not profile.get(k)}
                 profile.update(fields)
@@ -178,7 +180,9 @@ class ScannerRegistry:
 
     def list(self):
         with self.lock:
-            return [self.get(row[0]) for row in self.db.execute('SELECT id FROM scanners ORDER BY number').fetchall()]
+            rows = self.db.execute("""SELECT id FROM scanners
+                WHERE coalesce(json_extract(profile,'$.retired'),0)=0 ORDER BY number""").fetchall()
+            return [self.get(row[0]) for row in rows]
 
     def label_receivers(self, devices):
         addresses = {device['id'].upper() for device in devices if device['transport'] == 'ble'}
@@ -189,7 +193,8 @@ class ScannerRegistry:
                 FROM scanners s
                 LEFT JOIN scanner_assignments a ON a.scanner_id=s.id AND a.ended IS NULL
                 LEFT JOIN dossiers v ON v.id=a.vehicle_id
-                WHERE s.transport='ble' AND s.address IN (SELECT value FROM json_each(?))""",
+                WHERE s.transport='ble' AND coalesce(json_extract(s.profile,'$.retired'),0)=0
+                    AND s.address IN (SELECT value FROM json_each(?))""",
                 (json.dumps(sorted(addresses)),)).fetchall()
         inventory = {}
         for address, number, name, details in rows:
@@ -205,7 +210,8 @@ class ScannerRegistry:
 
     def find(self, transport, address):
         with self.lock:
-            row = self.db.execute('SELECT id FROM scanners WHERE transport=? AND address=?', (transport, address)).fetchone()
+            row = self.db.execute("""SELECT id FROM scanners WHERE transport=? AND address=?
+                AND coalesce(json_extract(profile,'$.retired'),0)=0""", (transport, address)).fetchone()
         return self.get(row[0]) if row else None
 
     def current(self, *, scanner_id=None, vehicle_id=None):
@@ -266,7 +272,7 @@ class ScannerRegistry:
         self.sync_fleet(scanner, assignment)
         return assignment
 
-    def release(self, scanner_id, actor):
+    def release(self, scanner_id, actor, *, retire=False):
         with self.lock, self.db:
             self.expire_confirmations()
             if self.db.execute("""SELECT 1 FROM scan_jobs WHERE scanner_id=? AND
@@ -276,8 +282,14 @@ class ScannerRegistry:
             current = scanner['assignment']
             if current:
                 self.db.execute('UPDATE scanner_assignments SET ended=? WHERE id=?', (now(), current['id']))
-                self.sync_fleet(scanner, None)
+                if not retire:
+                    self.sync_fleet(scanner, None)
                 self.dossiers.audit(current['vehicleId'], actor, 'scanner_released', {'scannerId': scanner_id})
+            if retire:
+                if scanner['transport'] == 'ble' and self.fleet.reader(scanner['address']):
+                    self.fleet.remove(scanner['address'], commit=False)
+                self.db.execute("UPDATE scanners SET profile=json_set(profile,'$.retired',1) WHERE id=?", (scanner_id,))
+                self.dossiers.audit(None, actor, 'scanner_removed', {'scannerId': scanner_id})
         return self.get(scanner_id)
 
     def seen(self, scanner_id, **updates):
@@ -294,7 +306,7 @@ class ScannerRegistry:
         evidence = scan.get('scannerEvidence')
         if scan.get('demo') or scan.get('source') == 'Imported scan' or not evidence:
             return
-        scanner = self.register(evidence, commit=False)
+        scanner = self.register(evidence, commit=False, reactivate=False)
         scan['scannerId'] = scanner['id']
         scan['scannerIdentifier'] = scanner['identifier']
         scan['softwareVersion'] = SOFTWARE_VERSION
@@ -336,7 +348,8 @@ class ScannerRegistry:
             raise ValueError('Choose VIN verification or a diagnostic scan.')
         with self.lock, self.db:
             self.expire_confirmations()
-            self.get(scanner_id)
+            if self.get(scanner_id).get('retired'):
+                raise ValueError('Register the scanner again before requesting a scan.')
             if vehicle_id:
                 self.dossiers.get(vehicle_id)
             detail = {}

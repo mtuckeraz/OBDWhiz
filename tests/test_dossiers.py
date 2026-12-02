@@ -86,6 +86,15 @@ class DossierTests(unittest.TestCase):
         self.assertEqual(status, 200)
         return headers['Set-Cookie'].split(';')[0]
 
+    def test_reader_deletion_and_pi_maintenance_require_admin(self):
+        scanner = self.api('/api/adapters', {'transport': 'ble', 'address': '11:22:33:44:55:66'}, code=201)
+        user = self.change_password(self.login('user', '123456'), 'example-user-passphrase')
+        path = '/api/adapters/' + scanner['id']
+        self.assertEqual(self.request('/api/system', {'action': 'reboot'}, user)[0], 403)
+        self.assertEqual(self.request(path, cookie=user, method='DELETE')[0], 403)
+        self.assertEqual(self.request(path, cookie=self.admin, method='DELETE')[0], 200)
+        self.assertEqual(self.api('/api/adapters'), [])
+
     def change_password(self, session, new_password):
         data = {'password': new_password, 'confirmation': new_password}
         status, headers, body = self.request('/api/password', data, session)

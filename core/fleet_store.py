@@ -1,4 +1,5 @@
 """Persistent ten-reader fleet, presence visits and append-only diagnostic events."""
+from contextlib import nullcontext
 import datetime as dt
 import json
 import re
@@ -116,18 +117,18 @@ class FleetStore:
                 self.event(address, 'reader_registered', {'label': reader['label'], 'controller': controller})
         return reader
 
-    def remove(self, address):
-        with self.lock, self.db:
+    def remove(self, address, *, commit=True):
+        with self.lock, self.db if commit else nullcontext():
             reader = self.reader(address)
             if not reader:
                 raise LookupError('Fleet reader not found.')
-            self.event(address, 'reader_removed', {'label': reader['label'], 'vin': reader.get('vin')})
+            self.event(address, 'reader_removed', {'label': reader['label'], 'vin': reader.get('vin')}, commit=False)
             self.db.execute('DELETE FROM fleet_readers WHERE address=?', (address,))
         return {'removed': True}
 
-    def event(self, address, kind, details=None, timestamp=None):
+    def event(self, address, kind, details=None, timestamp=None, *, commit=True):
         created = timestamp or utcnow()
-        with self.lock, self.db:
+        with self.lock, self.db if commit else nullcontext():
             cursor = self.db.execute('INSERT INTO fleet_events(created,address,type,data) VALUES(?,?,?,?)',
                                      (created, address, kind, json.dumps(details or {})))
         return {'seq': cursor.lastrowid, 'createdAt': created, 'address': address, 'type': kind, **(details or {})}

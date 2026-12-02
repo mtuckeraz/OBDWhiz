@@ -61,6 +61,7 @@ class LanApiTests(unittest.TestCase):
                            ('/api/bluetooth/pair', {'id': 'address'}),
                            ('/api/bluetooth/answer', {'promptId': 'fake', 'value': '1234'}),
                            ('/api/connect', {}), ('/api/settings', {}), ('/api/smtp', None),
+                           ('/api/system', None), ('/api/system', {'action': 'reboot'}),
                            ('/api/smtp/test', {}), ('/api/notifications', None), ('/api/notifications', {}),
                            ('/api/special-functions', None), ('/api/special-functions', {})]:
             with self.subTest(path=path):
@@ -128,3 +129,11 @@ class LanApiTests(unittest.TestCase):
             registry.release(scanner['id'], 'installation')
             devices_after_release = json.loads(self.request('/api/bluetooth', cookie=cookie)[2])['devices']
             self.assertEqual(devices_after_release[0]['inventory'], {**inventory, 'vehicleLabel': None})
+
+    def test_system_maintenance_dispatches_only_known_admin_actions(self):
+        cookie = self.login()
+        with patch('server.PiSystem.start', return_value={'accepted': True}) as start:
+            self.assertEqual(self.request('/api/system', {'action': 'arbitrary.target'}, cookie)[0], 400)
+            start.assert_not_called()
+            self.assertEqual(self.request('/api/system', {'action': 'update'}, cookie)[0], 202)
+            start.assert_called_once_with('update')

@@ -12,6 +12,28 @@ PROPERTIES = 'org.freedesktop.DBus.Properties'
 AGENT_PATH = '/org/obdwhiz/agent'
 
 
+def radio_hardware(path, sysfs=Path('/sys/class/bluetooth')):
+    controller = path.rsplit('/', 1)[-1]
+    if not controller.startswith('hci') or not controller[3:].isdigit():
+        return 'unknown', None
+    try:
+        device = (sysfs / controller / 'device').resolve(strict=True)
+        serial = False
+        for parent in (device, *device.parents):
+            bus = (parent / 'subsystem').resolve().name if (parent / 'subsystem').is_symlink() else ''
+            if bus == 'usb' and (parent / 'idVendor').is_file():
+                product = parent / 'product'
+                with contextlib.suppress(OSError):
+                    return 'usb', product.read_text(errors='replace').strip()[:120] or None
+                return 'usb', None
+            serial |= bus in ('serial', 'serial-base') or parent.name.startswith(('serial', 'uart'))
+        if serial:
+            return 'onboard', None
+    except (OSError, RuntimeError):
+        pass
+    return 'unknown', None
+
+
 def unwrap(value):
     if hasattr(value, 'value'):
         return unwrap(value.value)
@@ -97,10 +119,15 @@ class Bluetooth:
         try:
             async with self.lock:
                 await self.refresh()
-            controllers = [{'id': path, 'name': interfaces[ADAPTER].get('Alias', path.rsplit('/', 1)[-1]),
-                            'address': interfaces[ADAPTER].get('Address'),
-                            'powered': interfaces[ADAPTER].get('Powered', False)}
-                           for path, interfaces in self.objects.items() if ADAPTER in interfaces]
+            controllers = []
+            for path, interfaces in self.objects.items():
+                if ADAPTER not in interfaces:
+                    continue
+                radio = interfaces[ADAPTER]
+                hardware, product = radio_hardware(path)
+                controllers.append({'id': path, 'name': radio.get('Alias', path.rsplit('/', 1)[-1]),
+                                    'address': radio.get('Address'), 'powered': radio.get('Powered', False),
+                                    'hardware': hardware, 'product': product})
             return {'available': True, 'controllers': controllers, 'controller': self.controller,
                     'devices': self.devices(), 'pairing': dict(self.state), 'selected': self.selected,
                     'error': None if controllers else 'No Bluetooth radio found on the Pi.'}
@@ -247,6 +274,12 @@ class Bluetooth:
             temporary = self.preferences.with_suffix('.tmp')
             temporary.write_text(json.dumps(self.selected), encoding='utf-8')
             temporary.replace(self.preferences)
+
+    def forget(self, transport, address):
+        if self.selected and self.selected['transport'] == transport and self.selected['id'] == address:
+            if self.preferences:
+                self.preferences.unlink(missing_ok=True)
+            self.selected = None
 
     async def close(self):
         await self.cancel()

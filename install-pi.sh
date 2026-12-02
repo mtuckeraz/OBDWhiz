@@ -53,13 +53,20 @@ python3 -m venv .venv
 chmod +x Start-OBDWhiz.sh install-pi.sh
 
 if "$service"; then
+  sudo apt-get install -y git polkitd
   unit_dir="$(mktemp -d)"
   unit_file="$unit_dir/obdwhiz.service"
-  trap 'rm -f -- "$unit_file"; rmdir -- "$unit_dir"' EXIT
+  update_unit="$unit_dir/obdwhiz-update.service"
+  rule_file="$unit_dir/50-proactive-maintenance.rules"
+  trap 'rm -f -- "$unit_file" "$update_unit" "$rule_file"; rmdir -- "$unit_dir"' EXIT
   .venv/bin/python tools/render_service.py "$project_dir" "$(id -un)" "$(id -gn)" > "$unit_file"
+  .venv/bin/python tools/render_service.py "$project_dir" "$(id -un)" "$(id -gn)" update > "$update_unit"
+  .venv/bin/python tools/render_service.py "$project_dir" "$(id -un)" "$(id -gn)" policy > "$rule_file"
   # Verify the actual generated unit before replacing an existing service.
-  sudo systemd-analyze verify "$unit_file"
+  sudo systemd-analyze verify "$unit_file" "$update_unit"
   sudo install -m 0644 "$unit_file" /etc/systemd/system/obdwhiz.service
+  sudo install -m 0644 "$update_unit" /etc/systemd/system/obdwhiz-update.service
+  sudo install -m 0644 "$rule_file" /etc/polkit-1/rules.d/50-proactive-maintenance.rules
   sudo systemctl daemon-reload
   sudo systemctl enable obdwhiz.service
   sudo systemctl restart obdwhiz.service

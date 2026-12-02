@@ -4,7 +4,12 @@
   const list = $('#scanner-list');
   const profile = $('#scanner-profile');
   const message = $('#scanner-message');
+  const filter = $('#scanner-filter');
+  let scannerSearch = new Map();
   const register = $('#scanner-register');
+  const deleteScanner = $('#delete-scanner');
+  const cancelEdit = $('#cancel-scanner-edit');
+  let editingScanner = null;
   let listEpoch = 0;
   let listLoaded = false;
   let profileEpoch = 0;
@@ -31,13 +36,29 @@
     const epoch = ++listEpoch;
     const scanners = await api('/adapters');
     if (epoch !== listEpoch || state.view !== 'scanners') return;
+    scannerSearch = new Map(scanners.map(scanner => {
+      const vehicle = scanner.assignment?.vehicle;
+      return [scanner.id, [scanner.identifier, scanner.name, scanner.address, scanner.manufacturer, scanner.model,
+        vehicle ? label(vehicle) : 'Unassigned', vehicle?.plate, vehicle?.vin].join(' ').toLowerCase()];
+    }));
     list.innerHTML = scanners.map(scanner => `<details class="scanner-card" data-scanner-id="${E(scanner.id)}">
-      <summary><strong>${E(scanner.identifier)} – ${E(scanner.name || scanner.address)}</strong>
-      <span>${E(scanner.assignment ? label(scanner.assignment.vehicle) : 'Unassigned')}</span></summary></details>`).join('');
+      <summary><span class="scanner-id">${E(scanner.identifier)}</span><strong>${E(scanner.name || scanner.address)}</strong>
+      <span class="scanner-vehicle">${E(scanner.assignment ? label(scanner.assignment.vehicle) : 'Unassigned')}</span></summary></details>`).join('');
     listLoaded = true;
-    message.textContent = scanners.length ? '' : 'Connect an adapter or register one below.';
     await showSelectedRow();
   }
+
+  function filterRows() {
+    const words = filter.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let visible = 0;
+    for (const row of list.children) {
+      row.hidden = !words.every(word => scannerSearch.get(row.dataset.scannerId).includes(word));
+      if (!row.hidden) visible++;
+    }
+    if (!scannerSearch.size) return 'Connect an adapter or register one below.';
+    return visible ? '' : 'No scanners match your search.';
+  }
+  filter.addEventListener('input', () => { if (listLoaded) message.textContent = filterRows(); });
 
   async function showSelectedRow() {
     clearTimeout(profileTimer);
@@ -47,12 +68,12 @@
     const selected = rows.find(row => row.dataset.scannerId === id);
     for (const row of rows) row.open = row === selected;
     profile.hidden = !selected;
+    const filterMessage = filterRows();
     if (!selected) {
-      if (id) message.textContent = 'That scanner is no longer in the inventory.';
-      else if (rows.length) message.textContent = '';
+      message.textContent = id ? 'That scanner is no longer in the inventory.' : filterMessage;
       return;
     }
-    message.textContent = '';
+    message.textContent = filterMessage;
     selected.append(profile);
     profile.innerHTML = '<p role="status">Loading scanner details…</p>';
     try {
@@ -121,6 +142,10 @@
       for (const field of register.elements) {
         if (field.name) field.value = scanner[field.name] || '';
       }
+      editingScanner = scanner;
+      register.elements.transport.disabled = register.elements.address.disabled = true;
+      register.closest('details').querySelector('summary').textContent = 'Edit ' + scanner.identifier;
+      deleteScanner.hidden = cancelEdit.hidden = false;
       register.closest('details').open = true;
       register.scrollIntoView({block:'start'});
     };
@@ -185,12 +210,38 @@
     toast(error.message, true);
   }
 
+  function resetEditor() {
+    register.reset();
+    editingScanner = null;
+    register.elements.transport.disabled = register.elements.address.disabled = false;
+    register.closest('details').querySelector('summary').textContent = 'Register a scanner';
+    deleteScanner.hidden = cancelEdit.hidden = true;
+  }
+  cancelEdit.onclick = resetEditor;
+  deleteScanner.onclick = event => {
+    const changing = editingScanner;
+    if (!changing || !window.confirm('Delete ' + changing.identifier + ' from inventory and fleet scans? Saved diagnostics are kept.')) return;
+    action(event.currentTarget, async () => {
+      await deleteRecord(adapterPath(changing.id));
+      resetEditor();
+      register.closest('details').open = false;
+      listLoaded = false;
+      view('scanners');
+      toast('Scanner removed from inventory and fleet scans.');
+    });
+  };
+
   register.onsubmit = async event => {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(register));
+    if (editingScanner) {
+      data.transport = editingScanner.transport;
+      data.address = editingScanner.address;
+    }
     try {
       const scanner = await api('/adapters', data);
-      register.reset();
+      resetEditor();
+      listLoaded = false;
       view('scanners/' + scanner.id);
     } catch (error) { report(error); }
   };
@@ -287,6 +338,7 @@
       } else loadList().catch(report);
     } else {
       listLoaded = false;
+      filter.value = '';
       ++listEpoch;
       ++profileEpoch;
       clearTimeout(profileTimer);
