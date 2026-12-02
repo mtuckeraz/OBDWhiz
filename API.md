@@ -1,6 +1,6 @@
 # Internal API
 
-Send `X-Apex-Client: 1` on POST and DELETE requests and use the session cookie from `POST /api/login`. Supply `username` and `password`. When the session reports `mustChangePassword`, submit matching `password` and `confirmation` to `POST /api/password` to activate the session. `GET /api/session` returns the current identity. Dossier resources require login on localhost and the LAN.
+Send `X-Apex-Client: 1` on POST and DELETE requests. `GET /api/session` returns the current identity and supplies a guest cookie when no account is signed in. Keep the cookie to reuse the guest identity. For named or administrator access, supply `username` and `password` to `POST /api/login` and keep the returned session cookie. When the session reports `mustChangePassword`, submit matching `password` and `confirmation` to `POST /api/password`.
 
 | Endpoint | Operation |
 | --- | --- |

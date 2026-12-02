@@ -9,6 +9,7 @@ import mimetypes
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import socket
 import ssl
@@ -27,7 +28,7 @@ for line in (ROOT / '.env').read_text(encoding='utf-8').splitlines() if (ROOT / 
 
 from core import obd
 from core.adapter import Adapter
-from core.access import BrowserAccess
+from core.access import BrowserAccess, GUEST_COOKIE, GUEST_LIFETIME, guest_identity
 from core.bluetooth import ADAPTER, DEVICE, Bluetooth
 from core.deletions import Deletions
 from core.fleet import Fleet
@@ -44,7 +45,7 @@ from core.storage import Storage
 
 
 def create_app(data_path=None, *, lan=False, authenticated=False, access_key=None, media_path=None, tls=False,
-               public_host=None, storage=None):
+               public_host=None, storage=None, guest_access=False):
     hostname = socket.gethostname().lower()
     data_path = Path(data_path) if data_path else app_database(ROOT / '.local')
     bluetooth = Bluetooth(data_path.parent / 'receiver.json')
@@ -54,7 +55,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
     media = Media(dossiers, media_path or store.directory / 'media')
     if media.root == ROOT / 'web' or ROOT / 'web' in media.root.parents:
         raise ValueError('Choose private media storage outside the web directory.')
-    access = BrowserAccess(access_key, dossiers.authenticate) if lan or authenticated or access_key else None
+    access = BrowserAccess(access_key, dossiers.authenticate) if lan or authenticated or access_key or guest_access else None
     research = Research(store)
     notifications = Notifications(store, research.notification_suggestions)
     pi_system = PiSystem(ROOT)
@@ -259,7 +260,10 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                 self.json({'error': 'Use the ProActive web interface.'}, 403)
                 return False
             path = urlparse(self.path).path
-            self.user = access.identity(self.headers.get('Cookie')) if access else None
+            cookie = self.headers.get('Cookie')
+            self.user = access.identity(cookie) if access else None
+            if guest_access and not self.user:
+                self.user = guest_identity(access.token(cookie, GUEST_COOKIE))
             repository = path in ('/api/storage', '/api/special-functions', '/api/system',
                                   '/api/bluetooth/reset-device') or path.startswith(
                 ('/api/dossiers', '/api/media/', '/api/staff', '/api/adapters', '/api/scan-jobs'))
@@ -276,7 +280,9 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                 return False
             if self.user and self.user['role'] != 'admin' and (
                     path in ('/api/storage', '/api/system') or path.startswith(('/api/staff', '/api/notifications', '/api/smtp')) or
-                    (write and path in ('/api/settings', '/api/dossiers/policy'))):
+                    (write and path in ('/api/settings', '/api/dossiers/policy')) or
+                    (self.user.get('guest') and (path in ('/api/special-functions', '/api/definitions') or
+                                                 path.startswith('/api/definitions/')))):
                 self.json({'error': 'An administrator account is required.'}, 403)
                 return False
             if self.user and self.user['role'] == 'user' and write and (
@@ -305,9 +311,9 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
             self.send_headers(status, 'application/json; charset=utf-8', len(body), cookie)
             self.wfile.write(body)
 
-        def session_cookie(self, token):
+        def session_cookie(self, token, *, name='obdwhiz_session', lifetime=BrowserAccess.lifetime):
             secure = '; Secure' if tls else ''
-            return f'obdwhiz_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={access.lifetime}{secure}'
+            return f'{name}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={lifetime}{secure}'
 
         def do_GET(self):
             if not self.allowed():
@@ -315,7 +321,13 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
             path = urlparse(self.path).path
             try:
                 if path == '/api/session':
-                    return self.json({'required': bool(access), 'authenticated': not access or bool(self.user), 'user': self.user})
+                    cookie = None
+                    if guest_access and not self.user:
+                        token = secrets.token_urlsafe(32)
+                        self.user = guest_identity(token)
+                        cookie = self.session_cookie(token, name=GUEST_COOKIE, lifetime=GUEST_LIFETIME)
+                    return self.json({'required': bool(access) and not guest_access,
+                                      'authenticated': not access or bool(self.user), 'user': self.user}, cookie=cookie)
                 if path == '/api/storage':
                     return self.json(storage.overview() if storage else {'available': False})
                 if path == '/api/system':
@@ -392,6 +404,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                     dependencies = {name: importlib.util.find_spec(name) is not None for name in ('bleak', 'serial')}
                     return self.json({'adapter': dict(adapter.state), 'ai': research.config(), 'dependencies': dependencies,
                                       'catalog': obd.catalog(), 'localOnly': not lan,
+                                      'guest': bool(self.user and self.user.get('guest')),
                                       'platform': sys.platform, 'installHint': INSTALL_HINT,
                                       'automaticScan': {'busyReader': fleet.state['busyReader'],
                                                         'manualPending': bool(fleet.manual_task and not fleet.manual_task.done())}})
@@ -538,7 +551,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                         return self.json({'error': 'The sign-in credentials are incorrect.'}, 401)
                     return self.json({'authenticated': True}, cookie=self.session_cookie(token))
                 if path == '/api/password':
-                    if not access or not self.user:
+                    if not access or not self.user or self.user.get('guest'):
                         return self.json({'error': 'Sign in first.'}, 401)
                     if body.get('password') != body.get('confirmation'):
                         raise ValueError('The passwords do not match.')
@@ -548,8 +561,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                 if path == '/api/logout':
                     if access:
                         access.logout(self.headers.get('Cookie'))
-                    secure = '; Secure' if tls else ''
-                    return self.json({'authenticated': False}, cookie='obdwhiz_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' + secure)
+                    return self.json({'authenticated': False}, cookie=self.session_cookie('', lifetime=0))
                 if path == '/api/dossiers':
                     return self.json(dossiers.save(body, self.user['id']), 201)
                 if path == '/api/dossiers/policy':
@@ -701,7 +713,8 @@ def main():
     if context:
         context.load_cert_chain(cert, private_key)
     handler, adapter, run, loop, store = create_app(app_database(data), lan=args.lan, authenticated=True,
-        media_path=media_path, tls=bool(context), public_host=os.environ.get('OBDWHIZ_PUBLIC_HOST'), storage=storage)
+        media_path=media_path, tls=bool(context), public_host=os.environ.get('OBDWHIZ_PUBLIC_HOST'), storage=storage,
+        guest_access=True)
     try:
         httpd = ThreadingHTTPServer(('0.0.0.0' if args.lan else '127.0.0.1', args.port), handler)
     except OSError as exc:
@@ -714,7 +727,7 @@ def main():
     run(adapter.scan_worker.start())
     mail_worker = threading.Thread(target=adapter.notifications.run, daemon=True, name='obdwhiz-notifications')
     mail_worker.start()
-    print(f'ProActive ready on port {args.port} ({"LAN" if args.lan else "localhost"}; account sign-in required)', flush=True)
+    print(f'ProActive ready on port {args.port} ({"LAN" if args.lan else "localhost"}; guest access enabled)', flush=True)
     if args.open:
         webbrowser.open(f'{"https" if context else "http"}://localhost:{args.port}')
     try:

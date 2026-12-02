@@ -27,12 +27,13 @@ async function apiRequest(path, options) {
 function deleteRecord(path) {
   return apiRequest(path,{method:'DELETE',headers:{'X-Apex-Client':'1'}});
 }
-function showLogin(changePassword = false, username = '') {
+function showLogin(changePassword = false, username = '', canReturn = false) {
   state.authenticated = false;
   document.body.classList.add('signed-out');
   $('#login-screen').hidden = false;
   $('#login-loading').hidden = true;
   $('#login-form').hidden = changePassword;
+  $('#login-back').hidden = !canReturn;
   $('#initial-password-form').hidden = !changePassword;
   $('#password-username').value = username;
   $('#sign-out').hidden = true;
@@ -45,10 +46,11 @@ function signedIn(session) {
   document.body.classList.remove('signed-out');
   document.body.classList.toggle('regular-user', session.user?.role === 'user');
   $('#login-screen').hidden = true;
-  $('#sign-out').hidden = !session.required;
+  $('#sign-in').hidden = !session.user?.guest;
+  $('#sign-out').hidden = !session.user || Boolean(session.user.guest);
   revealCurrentTab();
-  if(location.hash==='#setup/fleet')$('#fleet').scrollIntoView({block:'start'});
   if(!canOpenView(state.view))view('workspace');
+  else if(location.hash==='#setup/fleet')$('#fleet').scrollIntoView({block:'start'});
 }
 
 async function submitAccountForm(event, route, errorId) {
@@ -70,6 +72,16 @@ async function submitAccountForm(event, route, errorId) {
 }
 $('#login-form').onsubmit = event => submitAccountForm(event, '/login', '#login-error');
 $('#initial-password-form').onsubmit = event => submitAccountForm(event, '/password', '#password-error');
+$('#sign-in').onclick = () => {
+  $('#login-form').reset();
+  $('#login-error').textContent = '';
+  showLogin(false, '', true);
+};
+$('#login-back').onclick = () => {
+  signedIn({user: state.user});
+  $('#sign-in').focus();
+  refresh();
+};
 
 async function signOut() {
   try {
@@ -101,11 +113,13 @@ function canOpenView(name) {
 }
 function view(name) {
   const [page, target] = name.split('/');
-  const fleetSetup = page === 'fleet' || (page === 'setup' && target === 'fleet');
-  const returnToSetup = !fleetSetup && page === 'setup' && location.hash === '#setup/fleet';
-  name = fleetSetup ? 'setup' : document.getElementById(page)?.classList.contains('view') ? page : 'workspace';
+  const fleetRequested = page === 'fleet' || (page === 'setup' && target === 'fleet');
+  name = fleetRequested ? 'setup' : document.getElementById(page)?.classList.contains('view') ? page : 'workspace';
   if(!canOpenView(name))name='workspace';
+  const fleetSetup = name === 'setup' && fleetRequested;
+  const returnToSetup = name === 'setup' && !fleetSetup && location.hash === '#setup/fleet';
   const pageChanged = state.view !== name;
+  if (pageChanged && name === 'connection') $('#vehicle-context').open = false;
   state.viewTarget = ['scanners', 'dossiers'].includes(name) && /^[0-9a-f-]{36}$/.test(target || '') ? target : null;
   state.view=name; $$('.view').forEach(el=>el.classList.toggle('active',el.id===name));
   $$('.nav').forEach(el=>{
@@ -115,7 +129,6 @@ function view(name) {
     else el.removeAttribute('aria-current');
   });
   if (pageChanged) revealCurrentTab();
-  $('#view-name').textContent = ({workspace:'Overview',connection:'Add a Vehicle',dossiers:'Vehicle Scans',scanners:'Scanner Inventory',special:'Special Functions',library:'Code Library',notifications:'Notifications',setup:'Configuration'})[name];
   const hash = fleetSetup ? '#setup/fleet' : '#'+name+(state.viewTarget ? '/'+state.viewTarget : '');
   if(location.hash!==hash)history.replaceState(null,'',hash);
   if(pageChanged && !fleetSetup)window.scrollTo(0,0);
@@ -139,9 +152,10 @@ function reportHTML(report) {
   return html+E(chars.slice(offset).join(''));
 }
 function renderStatus() {
-  const {adapter:a,ai,dependencies,catalog}=state.status;
-  const badge=$('#connection-badge'); badge.textContent = a.polling ? 'Polling live values' : a.ready ? 'Diagnostics ready' : a.connected ? 'Adapter connected' : 'Adapter disconnected';
-  badge.className='badge'+(a.ready?'':' neutral');
+  const {adapter:a,ai,dependencies}=state.status;
+  const badge = $('#connection-badge');
+  badge.textContent = a.connected ? 'Adapter connected' : 'Adapter disconnected';
+  badge.classList.toggle('neutral', !a.connected);
   $('#adapter-summary').textContent=a.ready?'Ready':a.connected?'Connected':'Offline';
   $('#adapter-detail').textContent=a.device || 'Carista EVO · direct Bluetooth';
   $('#ai-summary').textContent=ai.configured?'Available':'Not configured';
@@ -152,8 +166,6 @@ function renderStatus() {
   $('#disconnect').disabled=state.busy || !a.connected;
   $('#discover').disabled=state.busy || a.connected || state.bluetooth?.pairing.status==='pairing';
   $('#scan-button').disabled=state.busy || !a.ready;
-  $('#start-poll').disabled=state.busy || !a.ready || !a.scanId || a.polling;
-  $('#stop-poll').disabled=state.busy || !a.polling;
   $('#adapter-message').textContent=state.status.automaticScan?.manualPending?'Connected. Initializing and saving a code scan automatically…':a.error || (a.ready ? `${(a.identity||'').replace(/[\r\n]+/g,' ')} · Protocol ${a.protocol} · ${Object.keys(a.supported).length} responding ECU(s)` : a.connected?(a.profile || 'Connected. Automatic code scan will start shortly.'):'Waiting for an adapter.');
   $('#adapter-message').classList.toggle('error-text',!!a.error);
   $('#endpoints').hidden=!a.connected || a.transport!=='ble';
@@ -172,17 +184,6 @@ function renderStatus() {
       $('#gatt-list').textContent=JSON.stringify(a.characteristics,null,2);
     }
   } else {delete $('#tx').dataset.signature;}
-  const supported=new Set(Object.values(a.supported).flat());
-  if(a.ready)supported.add('RV');
-  const sig=JSON.stringify([...supported]);
-  if($('#pid-list').dataset.signature!==sig) {
-    const saved=new Set(a.selectedPids.length?a.selectedPids:['0C','05','0D','42','5B','RV']);
-    const available=catalog.filter(c=>supported.has(c.pid));
-    $('#pid-list').innerHTML=available.length?available.map(c=>`<label class="check"><input type="checkbox" name="pid" value="${E(c.pid)}" ${saved.has(c.pid)?'checked':''}> ${E(c.label)} (${E(c.unit)})</label>`).join(''):'<p class="muted">No vehicle capabilities discovered yet.</p>';
-    $('#pid-list').dataset.signature=sig;
-  }
-  $('#bridge-values').innerHTML=readingsHTML(a.latest);
-  $('#poll-stamp').textContent=a.lastSampleAt?`Last cycle: ${date(a.lastSampleAt)} · ${a.polling?'polling':'stopped'}`:'';
   $('#dependency-status').textContent=Object.values(dependencies).every(Boolean)?'Python Bluetooth LE and serial libraries are installed.':'Bluetooth libraries are missing. '+state.status.installHint;
   if(!$('#ai-form').dataset.dirty) {
     renderAIModel(ai.model);
@@ -358,7 +359,12 @@ function renderScan() {
     ${citations.length?`<div class="sources">${citations.map((c,i)=>`<a href="${E(safeURL(c.url))}" target="_blank" rel="noopener noreferrer">[${i+1}] ${E(c.title)}</a>`).join('')}</div>`:''}
     <details><summary>Raw diagnostic evidence</summary><pre>${E(JSON.stringify({protocol:s.protocol,supported:s.supported,freezeFrame:s.freezeFrame,trace:s.trace},null,2))}</pre></details>`;
   $('#scan-session')?.addEventListener('change',e=>selectScan(e.target.value,false).catch(e=>toast(e.message,true)));
-  $('#edit-vehicle')?.addEventListener('click',()=>{fillVehicle(v,s.vin);view('connection');$('#model').focus();});
+  $('#edit-vehicle')?.addEventListener('click',()=>{
+    fillVehicle(v,s.vin);
+    view('connection');
+    $('#vehicle-context').open = true;
+    $('#model').focus();
+  });
   $('#delete-scan')?.addEventListener('click',event=>action(event.currentTarget,()=>deleteScan(s.id,s.createdAt)));
   $('#export').addEventListener('click',async()=>{try{const data=await api('/scans/'+s.id+'/export');const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`proactive-${v.make||'scan'}-${s.id.slice(0,8)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){toast(e.message,true);}});
   $('#research').addEventListener('click',e=>action(e.target,async()=>{await api('/scans/'+s.id+'/research',{});await selectScan(s.id,false);toast('Research started. The report will appear here.');}));
@@ -378,6 +384,18 @@ async function refresh(force = true) {
       fleetDue ? api('/fleet') : null,
       fleetDue ? api('/fleet/events?limit=100'+(state.fleetCursor==null?'':'&after='+state.fleetCursor)) : null
     ]);
+    if (status.guest && state.user && !state.user.guest) {
+      location.reload();
+      return;
+    }
+    if (state.view === 'connection') {
+      const previousPairing = state.bluetooth?.pairing;
+      const pairing = bluetooth?.pairing;
+      const justPaired = previousPairing && pairing?.status === 'paired' &&
+        (previousPairing.status !== 'paired' || previousPairing.device !== pairing.device);
+      const justConnected = state.status?.adapter.connected === false && status.adapter.connected;
+      if (justPaired || justConnected) $('#vehicle-context').open = true;
+    }
     state.status=status;
     if(vehicles){
       state.vehicles=vehicles;
@@ -405,7 +423,11 @@ async function refresh(force = true) {
       const a=status.adapter;
       if(a.scanId===state.selected.id && a.latest.length && $('#detail-readings'))$('#detail-readings').innerHTML=readingsHTML(a.latest);
     }
-  } catch(e) {$('#connection-badge').textContent='Server unavailable';}
+  } catch(e) {
+    const badge = $('#connection-badge');
+    badge.textContent = 'Server unavailable';
+    badge.classList.add('neutral');
+  }
   finally{refreshRunning=false;}
 }
 $('#discover').addEventListener('click',e=>action(e.target,async()=>{
@@ -423,7 +445,11 @@ $('#device-list').addEventListener('click',e=>{const b=e.target.closest('[data-d
     return;
   }
   if(b.hasAttribute('data-fleet')){await api('/fleet/readers',{address:d.id,controller:state.bluetooth.controller,name:d.name,label:d.name});toast('Reader added. The Pi will connect, scan and save dated files automatically.');view('fleet');return;}
-  if(b.hasAttribute('data-pair')){await api('/bluetooth/pair',{id:d.id});toast('Pairing started. Complete any PIN or confirmation below.');}
+  if(b.hasAttribute('data-pair')){
+    const pairing = await api('/bluetooth/pair',{id:d.id});
+    state.bluetooth.pairing = pairing;
+    toast('Pairing started. Complete any PIN or confirmation below.');
+  }
   else {await api('/connect',{...d,baud:Number($('#baud').value)});toast('Receiver connected. Code scanning and dated diagnostic files are automatic.');}
 });});
 $('#initialize').addEventListener('click',e=>action(e.target,async()=>{await api('/initialize',{tx:Number($('#tx').value),rx:Number($('#rx').value)});toast('Standard OBD capabilities discovered. Ready to scan.');}));
@@ -447,8 +473,6 @@ $('#vehicle-form').addEventListener('submit',e=>{e.preventDefault();action($('#s
   toast('Reading codes, monitor status and freeze-frame evidence…');
   const scan=await api('/scan',{vehicle:getVehicle()});state.selected=scan;fillVehicle(scan.vehicle,scan.vin);localStorage.setItem('apex-vehicle',JSON.stringify({...scan.vehicle,vin:scan.vin}));renderScan();view('workspace');toast('Scan and vehicle VIN saved. Review returned codes and coverage warnings.');
 });});
-$('#start-poll').addEventListener('click',e=>action(e.target,async()=>{await api('/poll',{enabled:true,pids:$$('input[name="pid"]:checked').map(i=>i.value),interval:Number($('#interval').value)});toast('Live polling started.');}));
-$('#stop-poll').addEventListener('click',e=>action(e.target,async()=>{await api('/poll',{enabled:false});toast('Live polling stopped.');}));
 
 function pickFile(selector){const input=$(selector);input.value='';input.click();}
 $('#import-scan').addEventListener('click',()=>pickFile('#file-input'));
@@ -656,7 +680,7 @@ function waitForStorageRestart() {
   setTimeout(async()=>{
     try{
       const session=await api('/session');
-      if(!session.authenticated){location.reload();return;}
+      if(!session.authenticated || session.user?.guest){location.reload();return;}
     }catch{}
     waitForStorageRestart();
   },2500);

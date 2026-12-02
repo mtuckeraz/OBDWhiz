@@ -2,7 +2,7 @@
 
 A local diagnostic application primarily packaged for **Raspberry Pi 4 (8 GB)**, with a direct **Carista EVO → Pi Bluetooth → OBDWhiz** workflow. The Python server, SQLite history and Bluetooth connection run on the Pi. Open the web interface from a phone or laptop on the same local network. Receiver setup, Bluetooth power, pairing PINs and confirmations are handled in the browser; users do not need the Pi desktop or SSH. AI research uses an external API; no local AI model is required.
 
-The installed Pi service uses **HTTP on port 8787** in authenticated LAN mode. Open `http://YOUR_PI_HOSTNAME.local:8787` (or the Pi's IP address) and sign in with your OBDWhiz username and password. No browser Bluetooth support or phone Bluetooth pairing is needed. Windows remains a secondary supported launch path.
+The installed Pi service uses **HTTP on port 8787**. Open `http://YOUR_PI_HOSTNAME.local:8787` (or the Pi's IP address) to enter the user view without a password. Choose **Sign in** in the top right to use an administrator or named account. No browser Bluetooth support or phone Bluetooth pairing is needed. Windows remains a secondary supported launch path.
 
 ## Install on Raspberry Pi
 
@@ -72,7 +72,7 @@ To install dependencies and enable OBDWhiz at boot:
 bash install-pi.sh --service
 ```
 
-The installer validates the generated service using `systemd-analyze verify` before installing it. The systemd service runs as the installing user, with Bluetooth and serial groups, and listens on the local network on port 8787 with access-key authentication. It starts the server without opening a browser or auto-connecting to a vehicle. Open the web address from a phone/laptop, sign in and select the receiver. Avoid starting a second copy while the service is running.
+The installer validates the generated service using `systemd-analyze verify` before installing it. The systemd service runs as the installing user, with Bluetooth and serial groups, and listens on the local network on port 8787. It starts the server without opening a browser or auto-connecting to a vehicle. Open the web address from a phone or laptop and select the receiver. Avoid starting a second copy while the service is running.
 
 ```bash
 sudo systemctl status obdwhiz --no-pager
@@ -90,7 +90,7 @@ In **Add a Vehicle**, the radio selector identifies onboard Bluetooth and extern
 ### Receiver setup in a phone/laptop browser
 
 1. Connect the phone/laptop to the Pi's local network and open `http://YOUR_PI_HOSTNAME.local:8787`. The installer enables Avahi for `.local` discovery; the Pi's LAN IP also works.
-2. Sign in with your OBDWhiz account. On a new installation, `admin` and `user` each start with password `123456`. Each account must set a new password of at least 12 characters at first sign-in. Sessions expire after 12 hours or a server restart.
+2. Use the user view for routine scans, or choose **Sign in** for an administrator or named account. On a new installation, `admin` and `user` each start with password `123456`. Each account must set a new password of at least 12 characters at first sign-in. Signed-in sessions expire after 12 hours or a server restart.
 3. Open **Add a Vehicle**. Select the Pi Bluetooth radio and turn it on if needed. The installer already starts Bluetooth and grants the service device permissions.
 4. Click **Discover receivers**. Match the receiver name, Bluetooth address, signal strength and advertised services to your own adapter. A name alone is not proof that a device is an OBD receiver.
 5. Click **Pair** if your receiver requires bonding. Enter the receiver's PIN/passkey or confirm its displayed code in the web interface. Pairing never depends on a Pi desktop agent. Cancel a pending request on the same page if needed. Many BLE receivers can use **Connect** directly without pairing.
@@ -173,8 +173,7 @@ For upgrades, stop OBDWhiz and back up `.local` and your private `.env` before r
 3. For BLE, OBDWhiz automatically selects the **Carista EVO UART pair verified on your adapter**: service `000018f0-0000-1000-8000-00805f9b34fb`, TX `00002af1-0000-1000-8000-00805f9b34fb`, RX `00002af0-0000-1000-8000-00805f9b34fb`. Handles are discovered dynamically. Other adapters use a suggested writable/notifying pair that you must confirm. Initialization validates an ELM-compatible identity before vehicle reads.
 4. If the EVO exposes a Bluetooth serial profile, configure the serial connection in your operating system first, then select its port (for example /dev/ttyUSB0 on Linux or an outgoing COM port on Windows) and baud rate. BLE is the primary path; serial availability depends on the hardware. Do not select unrelated devices or COM ports.
 5. Click **Initialize diagnostics**. OBDWhiz sets ELM auto protocol selection, enables headers, checks for responding OBD ECUs and reads supported PID bitmaps.
-6. Enter exact make, model, year, powertrain, platform/software and symptoms. Click **Read diagnostic codes**.
-7. Select supported live readings and a cycle interval. Scan first so samples have a saved session. The requested polling period is a minimum cycle period, not a guarantee of bus throughput.
+6. **Vehicle context** opens after pairing or connecting. Enter the make, model, year, powertrain, platform/software and symptoms. Click **Read diagnostic codes**.
 
 All adapter operations are serialized. A timeout or transport error closes the connection to prevent a late reply from being treated as the next command's result. Reconnect after these errors. Raw ELM request/response evidence is retained with each scan. Unsupported/negative responses produce coverage warnings instead of an all-clear claim.
 
@@ -271,7 +270,7 @@ The example URL is a placeholder. Use the source reference to check software and
 
 SQLite data lives in `.local/proactive.sqlite3`. On first startup, ProActive upgrades the previous `apex.sqlite3` filename in the data directory. Up to 10,000 polling cycles are retained per scan, and UI/JSON exports return the most recent 200. Scan snapshots and their request/response traces remain saved. The runtime adapter trace is bounded to 2,000 entries. Export JSON includes VIN/raw evidence.
 
-The installed service listens on the LAN and requires account sign-in for all private API routes, including Bluetooth operations, even from localhost. Static sign-in assets are public. Sessions use HttpOnly/SameSite cookies, failed sign-ins are rate limited, Host names are limited to the Pi hostname or the receiving interface address, cross-origin requests are blocked, and mutations require a custom header. It does not expose keys through its API. HTML is escaped and report/source links are restricted to HTTP(S). No remote scripts, fonts or analytics are loaded. Named accounts share receiver control and scan history. Administrators can manage accounts, settings and existing vehicle details. Users can view records, run diagnostics and contribute evidence. Use it on a trusted local network; HTTP does not encrypt traffic. Do not expose it through public router port forwarding. Bluetooth receiver preferences live under the ignored `.local` directory.
+Anyone who can reach the installed service can use guest mode to view shared vehicle records and photos, run diagnostics and contribute evidence. Guest uploads belong to the browser that uploaded them. Administrator accounts manage accounts, settings and existing vehicle details. Sessions use HttpOnly/SameSite cookies, failed sign-ins are rate limited, Host names are limited to the Pi hostname or the receiving interface address, cross-origin requests are blocked, and mutations require a custom header. It does not expose keys through its API. HTML is escaped and report/source links are restricted to HTTP(S). No remote scripts, fonts or analytics are loaded. Use it on a trusted local network; HTTP does not encrypt traffic. Do not expose it through public router port forwarding. Bluetooth receiver preferences live under the ignored `.local` directory.
 
 ## Validation
 

@@ -1,11 +1,24 @@
-"""Shared-key browser sessions for the Pi's trusted local network."""
+"""Browser sessions for the Pi's trusted local network."""
+import hashlib
 from http.cookies import SimpleCookie
 import hmac
 import os
 from pathlib import Path
+import re
 import secrets
 import threading
 import time
+
+GUEST_COOKIE = 'obdwhiz_guest'
+GUEST_ID_PREFIX = 'guest:'
+GUEST_LIFETIME = 365 * 24 * 60 * 60
+
+
+def guest_identity(token):
+    if re.fullmatch(r'[A-Za-z0-9_-]{43}', token):
+        # The actor ID can be displayed without exposing the browser's cookie token.
+        actor = GUEST_ID_PREFIX + hashlib.sha256(token.encode('ascii')).hexdigest()
+        return {'id': actor, 'name': 'Guest', 'role': 'user', 'guest': True}
 
 
 def load_access_key(path):
@@ -58,11 +71,12 @@ class BrowserAccess:
             self.identities[token] = identity
             return token
 
-    def token(self, cookie):
+    @staticmethod
+    def token(cookie, name='obdwhiz_session'):
         try:
             parsed = SimpleCookie()
             parsed.load(cookie or '')
-            return parsed['obdwhiz_session'].value if 'obdwhiz_session' in parsed else ''
+            return parsed[name].value if name in parsed else ''
         except Exception:
             return ''
 

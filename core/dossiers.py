@@ -8,6 +8,7 @@ import secrets
 import sqlite3
 from uuid import uuid4
 
+from .access import GUEST_ID_PREFIX
 from .store import normalize_vin
 
 FIELDS = ('make', 'model', 'year', 'trim', 'engine', 'color', 'plate', 'jurisdiction')
@@ -58,6 +59,10 @@ def clean(value, limit, label):
 
 def normalized(value):
     return ''.join(c for c in value.casefold() if c.isalnum())
+
+
+def actor_name(actor, names):
+    return 'Guest' if actor.startswith(GUEST_ID_PREFIX) else names.get(actor, actor)
 
 
 class Dossiers:
@@ -223,7 +228,7 @@ class Dossiers:
                 {'id': row[0], 'label': row[1], 'createdAt': row[2]} for row in self.db.execute(
                     'SELECT id,label,created FROM dossier_visits WHERE vehicle_id=? ORDER BY created DESC', (vehicle_id,))]
             vehicle['notes'] = [
-                {'id': row[0], 'body': row[1], 'author': row[2], 'authorName': names.get(row[2], row[2]),
+                {'id': row[0], 'body': row[1], 'author': row[2], 'authorName': actor_name(row[2], names),
                  'createdAt': row[3]} for row in self.db.execute(
                     'SELECT id,body,author,created FROM dossier_notes WHERE vehicle_id=? ORDER BY created DESC', (vehicle_id,))]
             vehicle['owners'] = [

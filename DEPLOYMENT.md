@@ -1,6 +1,6 @@
 # Deployment and backups
 
-Use the existing Pi installer or Windows launcher. Install requirements after updating the checkout. On Windows, use `python server.py --lan` from the project virtual environment for authenticated LAN access. On a new database, sign in as `admin` or `user` with password `123456`. Set a new password for both accounts before sharing the server address. The administrator can add named accounts under Vehicle Scans.
+Use the existing Pi installer or Windows launcher. Install requirements after updating the checkout. On Windows, `python server.py --lan` makes the guest workspace reachable on the local network. On a new database, `admin` and `user` start with password `123456` and require a new password at first sign-in. The administrator can add named accounts under **Configuration → Staff and location policy**.
 
 ## USB storage on Raspberry Pi
 

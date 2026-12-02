@@ -62,7 +62,7 @@ class DossierTests(unittest.TestCase):
         self.legacy = legacy.save_scan({'vin': 'WBA12345678901234', 'vehicle': {'make': 'BMW'}, 'codes': []})
         legacy.db.close()
         handler, self.adapter, self.run_async, self.loop, self.store = create_app(
-            db, lan=True, media_path=self.root / 'private-media')
+            db, lan=True, media_path=self.root / 'private-media', guest_access=True)
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
         self.thread = threading.Thread(target=self.server.serve_forever)
         self.thread.start()
@@ -205,6 +205,46 @@ class DossierTests(unittest.TestCase):
                 self.assertFalse(image.getexif())
         self.upload(v, photo('TIFF', metadata=False), 'renamed.dng', expected=400)
         self.upload(v, original[:4], 'truncated.dng', expected=400)
+
+    def test_password_free_user_view_keeps_admin_permissions_and_guest_ownership(self):
+        status, headers, body = self.request('/api/session')
+        self.assertEqual(status, 200)
+        session = json.loads(body)
+        self.assertFalse(session['required'])
+        self.assertTrue(session['authenticated'])
+        self.assertEqual(session['user']['role'], 'user')
+        self.assertTrue(session['user']['guest'])
+        self.assertIn('HttpOnly; SameSite=Strict', headers['Set-Cookie'])
+        guest = headers['Set-Cookie'].split(';')[0]
+        self.assertEqual(self.api('/api/session', cookie=guest)['user'], session['user'])
+        other_headers = self.request('/api/session')[1]
+        other_guest = other_headers['Set-Cookie'].split(';')[0]
+        self.assertNotEqual(guest, other_guest)
+
+        v = self.vehicle()
+        self.api('/api/dossiers/' + v['id'] + '/note', {'value':'Guest note'}, 201, guest)
+        dossier = self.api('/api/dossiers/' + v['id'], cookie=guest)
+        self.assertEqual(dossier['notes'][0]['authorName'], 'Guest')
+        item = self.upload(v, photo('JPEG'), cookie=guest)
+        self.assertEqual(item['uploaderName'], 'Guest')
+        self.assertNotIn(guest.split('=', 1)[1], item['uploader'])
+        path = '/api/media/' + item['id']
+        self.assertEqual(self.request(path + '/original', cookie=other_guest)[0], 200)
+        self.assertEqual(self.request(path, cookie=other_guest, method='DELETE')[0], 403)
+        self.assertEqual(self.request(path, cookie=guest, method='DELETE')[0], 200)
+        self.api('/api/staff', code=403, cookie=guest)
+        self.api('/api/settings', {}, 403, guest)
+        self.api('/api/special-functions', code=403, cookie=guest)
+        self.api('/api/definitions/catalog', code=403, cookie=guest)
+
+        status, headers, _ = self.request('/api/login', {'username':'admin', 'password':'example-admin-passphrase'}, guest)
+        self.assertEqual(status, 200)
+        elevated = guest + '; ' + headers['Set-Cookie'].split(';')[0]
+        self.assertEqual(self.api('/api/session', cookie=elevated)['user']['role'], 'admin')
+        self.api('/api/staff', cookie=elevated)
+        self.api('/api/logout', {}, cookie=elevated)
+        self.assertEqual(self.api('/api/session', cookie=elevated)['user'], session['user'])
+        self.api('/api/staff', code=403, cookie=elevated)
 
     def test_delete_photo_removes_its_files_and_checks_uploader_permissions(self):
         user = self.change_password(self.login('user', '123456'), 'example-user-passphrase')

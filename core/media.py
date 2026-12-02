@@ -11,7 +11,7 @@ import struct
 import tempfile
 import threading
 
-from .dossiers import clean, now, uid
+from .dossiers import actor_name, clean, now, uid
 
 MAX_BYTES = 50 * 1024 * 1024
 MAX_DNG_BYTES = 128 * 1024 * 1024
@@ -273,7 +273,7 @@ class Media:
         metadata = json.loads(row[5])
         return {'id': row[0], 'vehicleId': row[1], 'visitId': row[2], 'kind': row[3], 'filename': row[4],
                 **metadata, 'sha256': row[6], 'bytes': row[7], 'uploadedAt': row[8], 'uploader': row[9],
-                'uploaderName': names.get(row[9], row[9]),
+                'uploaderName': actor_name(row[9], names),
                 'captureGpsMissing': row[3] == 'photo' and not metadata.get('captureLocation')
                 and flag}
 
