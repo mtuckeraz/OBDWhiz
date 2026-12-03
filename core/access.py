@@ -9,7 +9,9 @@ import secrets
 import threading
 import time
 
-GUEST_COOKIE = 'obdwhiz_guest'
+GUEST_COOKIE = 'proactive_guest'
+LEGACY_GUEST_COOKIE = 'obdwhiz_guest'
+SESSION_COOKIE = 'proactive_session'
 GUEST_ID_PREFIX = 'guest:'
 GUEST_LIFETIME = 365 * 24 * 60 * 60
 
@@ -72,7 +74,7 @@ class BrowserAccess:
             return token
 
     @staticmethod
-    def token(cookie, name='obdwhiz_session'):
+    def token(cookie, name=SESSION_COOKIE):
         try:
             parsed = SimpleCookie()
             parsed.load(cookie or '')

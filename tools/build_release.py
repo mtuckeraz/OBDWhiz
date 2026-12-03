@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = ('VERSION', 'README.md', 'requirements.txt', '.env.example',
          'IMPLEMENTATION_PLAN.md', 'FEATURE_MATRIX.md', 'DATABASE_SCHEMA.md', 'HARDWARE_COMPATIBILITY.md',
          'BLE_PROTOCOL.md', 'API.md', 'DEPLOYMENT.md', 'TESTING.md', 'CHANGELOG.md',
-         'server.py', 'install-pi.sh', 'Start-OBDWhiz.sh', 'Start-ProActive.cmd', 'Start-ProActive.ps1')
+         'server.py', 'install-pi.sh', 'Start-ProActive.sh', 'Start-ProActive.cmd', 'Start-ProActive.ps1')
 DIRECTORIES = {'core': {'.py'}, 'web': {'.html', '.css', '.js', '.svg'},
                'tools': {'.py', '.sh'}, 'tests': {'.py'}, 'data': {'.csv'}}
 
@@ -32,7 +32,7 @@ def build(root=ROOT):
         raise ValueError('VERSION must use major.minor.patch.')
     output = root / 'output'
     output.mkdir(exist_ok=True)
-    archive = output / f'obdwhiz-pi-{version}.tar.gz'
+    archive = output / f'proactive-pi-{version}.tar.gz'
     with tarfile.open(archive, 'w:gz', format=tarfile.PAX_FORMAT) as bundle:
         for source in release_files(root):
             name = source.relative_to(root).as_posix()
@@ -40,7 +40,7 @@ def build(root=ROOT):
             # Windows checkouts must still ship executable, LF-only Pi scripts.
             if source.suffix == '.sh':
                 data = data.replace(b'\r\n', b'\n')
-            info = tarfile.TarInfo(f'obdwhiz/{name}')
+            info = tarfile.TarInfo(f'proactive/{name}')
             info.size = len(data)
             info.mode = 0o755 if source.suffix == '.sh' else 0o644
             bundle.addfile(info, io.BytesIO(data))

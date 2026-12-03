@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Invoked by obdwhiz-update.service as the normal ProActive account.
+# Invoked by proactive-update.service as the normal ProActive account.
 set -euo pipefail
 umask 077
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
@@ -10,7 +10,7 @@ if [[ "$(git branch --show-current)" != main || -n "$(git status --porcelain)" ]
 fi
 export GIT_TERMINAL_PROMPT=0
 before="$(git rev-parse HEAD)"
-git fetch --no-tags https://github.com/mtuckeraz/OBDWhiz.git refs/heads/main
+git fetch --no-tags https://github.com/mtuckeraz/ProActive.git refs/heads/main
 next="$(git rev-parse FETCH_HEAD)"
 git merge-base --is-ancestor "$before" "$next" || {
   printf 'The GitHub branch cannot be applied as a fast-forward.\n' >&2

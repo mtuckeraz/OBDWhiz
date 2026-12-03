@@ -50,7 +50,6 @@ function signedIn(session) {
   $('#sign-out').hidden = !session.user || Boolean(session.user.guest);
   revealCurrentTab();
   if(!canOpenView(state.view))view('workspace');
-  else if(location.hash==='#setup/fleet')$('#fleet').scrollIntoView({block:'start'});
 }
 
 async function submitAccountForm(event, route, errorId) {
@@ -113,11 +112,9 @@ function canOpenView(name) {
 }
 function view(name) {
   const [page, target] = name.split('/');
-  const fleetRequested = page === 'fleet' || (page === 'setup' && target === 'fleet');
-  name = fleetRequested ? 'setup' : document.getElementById(page)?.classList.contains('view') ? page : 'workspace';
+  const requestedView = page === 'setup' && target === 'fleet' ? 'fleet' : page;
+  name = document.getElementById(requestedView)?.classList.contains('view') ? requestedView : 'workspace';
   if(!canOpenView(name))name='workspace';
-  const fleetSetup = name === 'setup' && fleetRequested;
-  const returnToSetup = name === 'setup' && !fleetSetup && location.hash === '#setup/fleet';
   const pageChanged = state.view !== name;
   if (pageChanged && name === 'connection') $('#vehicle-context').open = false;
   state.viewTarget = ['scanners', 'dossiers'].includes(name) && /^[0-9a-f-]{36}$/.test(target || '') ? target : null;
@@ -129,13 +126,11 @@ function view(name) {
     else el.removeAttribute('aria-current');
   });
   if (pageChanged) revealCurrentTab();
-  const hash = fleetSetup ? '#setup/fleet' : '#'+name+(state.viewTarget ? '/'+state.viewTarget : '');
+  const hash = '#'+name+(state.viewTarget ? '/'+state.viewTarget : '');
   if(location.hash!==hash)history.replaceState(null,'',hash);
-  if(pageChanged && !fleetSetup)window.scrollTo(0,0);
+  if(pageChanged)window.scrollTo(0,0);
   document.dispatchEvent(new CustomEvent('obd-view',{detail:name}));
   if(pageChanged && state.status)refresh();
-  if(fleetSetup && state.authenticated)$('#fleet').scrollIntoView({block:'start'});
-  if(returnToSetup)$('#setup').scrollIntoView({block:'start'});
 }
 document.addEventListener('click',e=>{const target=e.target.closest('[data-view]');if(target)view(target.dataset.view);});
 window.addEventListener('hashchange',()=>view(location.hash.slice(1)));
@@ -215,7 +210,9 @@ function renderDevices() {
 function renderFleet() {
   const f=state.fleet;if(!f)return;
   $('#fleet-count').textContent=`${f.readers.length} / ${f.capacity} fleet readers`;
-  $('#fleet-toggle').textContent=f.settings.enabled?'Pause automatic scans':'Resume automatic scans';
+  const toggle = $('#fleet-toggle');
+  toggle.textContent = f.settings.enabled ? 'Pause automatic scans' : 'Resume automatic scans';
+  toggle.disabled = state.busy;
   $('#fleet-worker').textContent=!f.settings.enabled?'Paused':f.busyReader?'Scanning '+f.busyReader:f.running?'Monitoring':'Waiting for service';
   $('#fleet-error').textContent=[f.lastError,...Object.values(f.radioErrors||{})].filter(Boolean).join(' · ');
   if(!$('#fleet-schedule').dataset.dirty) {
@@ -375,7 +372,7 @@ async function refresh(force = true) {
   try {
     const started = Date.now();
     const historyDue = force || !state.status || (state.view === 'workspace' && started - lastHistoryRefresh >= 10000);
-    const fleetDue = state.view === 'setup' && (force || started - lastFleetRefresh >= 6000);
+    const fleetDue = state.view === 'fleet' && (force || started - lastFleetRefresh >= 6000);
     const [status,vehicles,bluetooth,fleet,events]=await Promise.all([
       api('/status'),
       historyDue ? api('/vehicles') : null,
@@ -736,7 +733,7 @@ async function loadPiSystem() {
   if (!status.available) piMessage.textContent = 'Run the Pi service installer to enable maintenance.';
   else if (status.updating) piMessage.textContent = 'Updating from GitHub…';
   else if (status.result && status.result !== 'success') piMessage.textContent =
-    'The last update failed. See journalctl -u obdwhiz-update.service on the Pi.';
+    'The last update failed. See journalctl -u proactive-update.service on the Pi.';
   else if (!status.canUpdate) piMessage.textContent = 'GitHub updates require a Git checkout.';
   else piMessage.textContent = '';
   return status;

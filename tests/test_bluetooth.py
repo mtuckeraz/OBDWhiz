@@ -142,7 +142,7 @@ class BluetoothTests(unittest.IsolatedAsyncioTestCase):
         await manager.task
         self.assertEqual(manager.state['status'], 'paired')
         self.assertIsNone(manager.target)
-        manager.call.assert_any_await('/org/bluez', 'org.bluez.AgentManager1', 'RegisterAgent', 'os', ['/org/obdwhiz/agent', 'KeyboardDisplay'])
+        manager.call.assert_any_await('/org/bluez', 'org.bluez.AgentManager1', 'RegisterAgent', 'os', ['/org/proactive/agent', 'KeyboardDisplay'])
         manager.set_property.assert_awaited_once_with(RECEIVER, DEVICE, 'Trusted', 'b', True)
 
     @unittest.skipUnless(sys.platform == 'linux', 'dbus-fast is installed on Linux')
@@ -193,7 +193,7 @@ class BluetoothTests(unittest.IsolatedAsyncioTestCase):
                 @method()
                 async def Pair(self):
                     reply = await server.call(Message(destination=manager.bus.unique_name,
-                        path='/org/obdwhiz/agent', interface='org.bluez.Agent1',
+                        path='/org/proactive/agent', interface='org.bluez.Agent1',
                         member='RequestPinCode', signature='o', body=[RECEIVER]))
                     if reply.message_type != MessageType.METHOD_RETURN or reply.body != ['0123']:
                         raise DBusError('org.bluez.Error.AuthenticationFailed', 'Incorrect test PIN')
@@ -229,7 +229,7 @@ class BluetoothTests(unittest.IsolatedAsyncioTestCase):
 
             # Unsolicited prompts from any other receiver must be rejected.
             unsolicited = await server.call(Message(destination=manager.bus.unique_name,
-                path='/org/obdwhiz/agent', interface='org.bluez.Agent1',
+                path='/org/proactive/agent', interface='org.bluez.Agent1',
                 member='RequestPinCode', signature='o', body=['/unselected/receiver']))
             self.assertEqual(unsolicited.message_type, MessageType.ERROR)
             self.assertEqual(unsolicited.error_name, 'org.bluez.Error.Rejected')

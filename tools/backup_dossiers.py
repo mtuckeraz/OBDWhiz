@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from core.storage import Storage
-from core.store import DATABASE_FILENAME, LEGACY_DATABASE_FILENAME
+from core.store import DATABASE_FILENAME, LEGACY_DATABASE_FILENAME, deployment_setting
 
 CONFIG = ('access.key', 'receiver.json')
 
@@ -135,7 +135,7 @@ def main():
             settings = ROOT / '.env'
             values = deployment_settings(settings)
             data, media = Storage(ROOT, values).paths() if not args.data else (
-                args.data, Path(values.get('OBDWHIZ_MEDIA_DIR') or args.data / 'media'))
+                args.data, Path(deployment_setting(values, 'MEDIA_DIR') or args.data / 'media'))
             media = args.media or media
             print(backup(data, media, args.destination, settings))
         elif args.action == 'verify':

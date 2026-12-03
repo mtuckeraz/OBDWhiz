@@ -21,13 +21,18 @@ DATABASE_FILENAME = 'proactive.sqlite3'
 LEGACY_DATABASE_FILENAME = 'apex.sqlite3'
 
 
+def deployment_setting(settings, name):
+    # Existing deployments can use their saved paths and HTTPS settings during an upgrade.
+    return settings.get('PROACTIVE_' + name, settings.get('OBDWHIZ_' + name))
+
+
 def configured_data_mount(settings):
-    value = settings.get('OBDWHIZ_DATA_MOUNT')
+    value = deployment_setting(settings, 'DATA_MOUNT')
     if not value:
         return None
     mount = Path(value)
     if not mount.is_absolute():
-        raise ValueError('OBDWHIZ_DATA_MOUNT must be an absolute mount point for the external drive.')
+        raise ValueError('PROACTIVE_DATA_MOUNT must be an absolute mount point for the external drive.')
     mount = mount.resolve()
     if mount == Path(mount.anchor):
         raise ValueError('Choose a dedicated mount point for the ProActive data drive.')
@@ -37,12 +42,12 @@ def configured_data_mount(settings):
 def data_directory(root, settings):
     local = (Path(root) / '.local').resolve()
     mount = configured_data_mount(settings)
-    directory = Path(settings.get('OBDWHIZ_DATA_DIR') or (mount / 'proactive' if mount else local)).resolve()
+    directory = Path(deployment_setting(settings, 'DATA_DIR') or (mount / 'proactive' if mount else local)).resolve()
     if mount:
         if not mount.is_mount():
             raise ValueError(f'The ProActive data drive is not mounted at {mount}.')
         if not directory.is_relative_to(mount):
-            raise ValueError('OBDWHIZ_DATA_DIR must be on the configured ProActive data drive.')
+            raise ValueError('PROACTIVE_DATA_DIR must be on the configured ProActive data drive.')
         names = (DATABASE_FILENAME, LEGACY_DATABASE_FILENAME)
         if any((local / name).is_file() for name in names) and not any(
                 (directory / name).is_file() for name in names):

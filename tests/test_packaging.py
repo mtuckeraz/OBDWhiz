@@ -26,13 +26,13 @@ class PackagingTests(unittest.TestCase):
             archive = build(root)
             with tarfile.open(archive) as bundle:
                 names = bundle.getnames()
-                self.assertIn('obdwhiz/core/adapter.py', names)
-                self.assertIn('obdwhiz/.env.example', names)
+                self.assertIn('proactive/core/adapter.py', names)
+                self.assertIn('proactive/.env.example', names)
                 for name in names:
                     member = bundle.getmember(name)
                     self.assertNotIn(b'PRIVATE TEST DATA', bundle.extractfile(member).read())
                     self.assertFalse(member.issym() or member.islnk())
-                script = bundle.getmember('obdwhiz/install-pi.sh')
+                script = bundle.getmember('proactive/install-pi.sh')
                 self.assertEqual(script.mode, 0o755)
                 self.assertNotIn(b'\r', bundle.extractfile(script).read())
             checksum = archive.with_name(archive.name + '.sha256').read_text().split()[0]

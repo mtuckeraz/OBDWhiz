@@ -12,7 +12,7 @@ class NotificationTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.store = Store(Path(directory.name) / 'obdwhiz.sqlite3')
+        self.store = Store(Path(directory.name) / 'proactive.sqlite3')
         self.addCleanup(self.store.db.close)
         self.ai = Mock(return_value='Check the intake for leaks.')
         self.notifications = Notifications(self.store, self.ai)

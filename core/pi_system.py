@@ -4,7 +4,7 @@ import sys
 import threading
 
 
-UPDATE_UNIT = 'obdwhiz-update.service'
+UPDATE_UNIT = 'proactive-update.service'
 
 
 class PiSystem:

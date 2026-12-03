@@ -18,14 +18,14 @@ class AccessTests(unittest.TestCase):
         access = BrowserAccess('test-key-for-this-installation')
         self.assertIsNone(access.login('incorrect', 'client'))
         token = access.login('test-key-for-this-installation', 'client')
-        cookie = f'obdwhiz_session={token}'
+        cookie = f'proactive_session={token}'
         self.assertTrue(access.allowed(cookie))
-        self.assertFalse(access.allowed('obdwhiz_session=forged'))
+        self.assertFalse(access.allowed('proactive_session=forged'))
         access.logout(cookie)
         self.assertFalse(access.allowed(cookie))
         token = access.login('test-key-for-this-installation', 'client')
         access.sessions[token] = time.monotonic() - 1
-        self.assertFalse(access.allowed(f'obdwhiz_session={token}'))
+        self.assertFalse(access.allowed(f'proactive_session={token}'))
 
     def test_repeated_bad_keys_are_throttled(self):
         access = BrowserAccess('the-real-key')

@@ -1,4 +1,4 @@
-# OBDWhiz feature matrix
+# ProActive feature matrix
 
 | Feature | Phase 0 baseline | Phase 1 scope | Edition direction |
 | --- | --- | --- | --- |

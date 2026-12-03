@@ -49,7 +49,7 @@ class StoreTests(unittest.TestCase):
         root = Path(self.temp.name).resolve()
         local = root / '.local'
         mount = root / 'usb'
-        settings = {'OBDWHIZ_DATA_MOUNT': str(mount)}
+        settings = {'PROACTIVE_DATA_MOUNT': str(mount)}
         self.assertEqual(data_directory(root, {}), local)
         mount.mkdir()
         with self.assertRaisesRegex(ValueError, 'not mounted'):
@@ -58,8 +58,9 @@ class StoreTests(unittest.TestCase):
 
         with patch.object(type(mount), 'is_mount', return_value=True):
             self.assertEqual(data_directory(root, settings), mount / 'proactive')
+            self.assertEqual(data_directory(root, {'OBDWHIZ_DATA_MOUNT': str(mount)}), mount / 'proactive')
             with self.assertRaisesRegex(ValueError, 'must be on'):
-                data_directory(root, {**settings, 'OBDWHIZ_DATA_DIR': str(local)})
+                data_directory(root, {**settings, 'PROACTIVE_DATA_DIR': str(local)})
             local.mkdir()
             (local / LEGACY_DATABASE_FILENAME).touch()
             with self.assertRaisesRegex(ValueError, 'Copy the existing ProActive data'):

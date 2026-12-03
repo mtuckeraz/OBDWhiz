@@ -35,7 +35,7 @@ class PiUpdateTests(unittest.TestCase):
             git(upstream, 'commit', '-m', 'First')
             git(root, 'clone', str(upstream), str(checkout))
             git(checkout, 'config', f'url.{upstream.as_uri()}.insteadOf',
-                'https://github.com/mtuckeraz/OBDWhiz.git')
+                'https://github.com/mtuckeraz/ProActive.git')
             release.write_text('second', encoding='utf-8')
             git(upstream, 'commit', '-am', 'Second')
 

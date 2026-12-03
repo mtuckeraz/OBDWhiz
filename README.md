@@ -1,6 +1,6 @@
 # ProActive — Raspberry Pi diagnostic workbench
 
-A local diagnostic application primarily packaged for **Raspberry Pi 4 (8 GB)**, with a direct **Carista EVO → Pi Bluetooth → OBDWhiz** workflow. The Python server, SQLite history and Bluetooth connection run on the Pi. Open the web interface from a phone or laptop on the same local network. Receiver setup, Bluetooth power, pairing PINs and confirmations are handled in the browser; users do not need the Pi desktop or SSH. AI research uses an external API; no local AI model is required.
+A local diagnostic application primarily packaged for **Raspberry Pi 4 (8 GB)**, with a direct **Carista EVO → Pi Bluetooth → ProActive** workflow. The Python server, SQLite history and Bluetooth connection run on the Pi. Open the web interface from a phone or laptop on the same local network. Receiver setup, Bluetooth power, pairing PINs and confirmations are handled in the browser; users do not need the Pi desktop or SSH. AI research uses an external API; no local AI model is required.
 
 The installed Pi service uses **HTTP on port 8787**. Open `http://YOUR_PI_HOSTNAME.local:8787` (or the Pi's IP address) to enter the user view without a password. Choose **Sign in** in the top right to use an administrator or named account. No browser Bluetooth support or phone Bluetooth pairing is needed. Windows remains a secondary supported launch path.
 
@@ -13,33 +13,27 @@ Use **Raspberry Pi OS 64-bit, Bookworm or newer**, Python **3.11+**, BlueZ **5.5
 Run this in a Pi terminal as your normal user (not root):
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git && git clone https://github.com/mtuckeraz/OBDWhiz.git "$HOME/OBDWhiz" && bash "$HOME/OBDWhiz/install-pi.sh" --service
+sudo apt-get update && sudo apt-get install -y git && git clone https://github.com/mtuckeraz/ProActive.git "$HOME/ProActive" && bash "$HOME/ProActive/install-pi.sh" --service
 ```
 
-This installs Git, clones the public repository into `~/OBDWhiz`, installs all Python and Bluetooth dependencies, and starts OBDWhiz now and at boot. The destination must not already exist. The installer prints the LAN web address. New installations start with the accounts described below. The boot service immediately receives Bluetooth permissions, so users can complete receiver setup through the web interface without logging into the Pi. Only the installing owner needs the terminal. Log out/in only if you will run optional manual Bluetooth checks from that terminal.
+This installs Git, clones the public repository into `~/ProActive`, installs all Python and Bluetooth dependencies, and starts ProActive now and at boot. The destination must not already exist. The installer prints the LAN web address. New installations start with the accounts described below. The boot service immediately receives Bluetooth permissions, so users can complete receiver setup through the web interface without logging into the Pi. Only the installing owner needs the terminal. Log out/in only if you will run optional manual Bluetooth checks from that terminal.
 
-To update an existing GitHub installation, preserve `.local` and `.env` and run:
+To update an existing GitHub installation, keep `.local` and `.env`. From the existing checkout, run:
 
 ```bash
-cd "$HOME/OBDWhiz" && sudo systemctl stop obdwhiz && git pull --ff-only && bash install-pi.sh --service
+git remote set-url origin https://github.com/mtuckeraz/ProActive.git && git pull --ff-only && bash install-pi.sh --service
 ```
 
-If Git reports local source changes, resolve them before updating; the command does not overwrite them.
-
-If an older installation failed with **bad unit file setting**, update and regenerate the unit directly:
-
-```bash
-cd "$HOME/OBDWhiz" && git pull --ff-only && bash install-pi.sh --service
-```
+If Git reports local source changes, resolve them before updating. Run the installer once when upgrading from an installation with the previous service names so it registers the ProActive services.
 
 ### Install from an archive
 
-Copy `obdwhiz-pi-0.7.2.tar.gz` and its `.sha256` file from this project's `output` directory to your Pi. In a Pi terminal, as your normal user:
+Copy `proactive-pi-0.7.2.tar.gz` and its `.sha256` file from this project's `output` directory to your Pi. In a Pi terminal, as your normal user:
 
 ```bash
-sha256sum -c obdwhiz-pi-0.7.2.tar.gz.sha256
-tar -xzf obdwhiz-pi-0.7.2.tar.gz
-cd obdwhiz
+sha256sum -c proactive-pi-0.7.2.tar.gz.sha256
+tar -xzf proactive-pi-0.7.2.tar.gz
+cd proactive
 bash install-pi.sh
 ```
 
@@ -59,14 +53,14 @@ Python packages are installed in `.venv`, as required by [modern Raspberry Pi OS
 For the manual launcher only, **log out and back in after installing** to apply device group membership. The boot service applies its groups immediately and does not require a desktop login. To launch manually:
 
 ```bash
-bash Start-OBDWhiz.sh --lan
+bash Start-ProActive.sh --lan
 ```
 
 Keep the terminal open and stop with Ctrl+C. For localhost-only use, omit `--lan` and optionally pass `--open`. Use `--port 8788` if needed. Create a fresh virtual environment when moving the app from Windows to Linux.
 
 ### Optional automatic startup
 
-To install dependencies and enable OBDWhiz at boot:
+To install dependencies and enable ProActive at boot:
 
 ```bash
 bash install-pi.sh --service
@@ -75,15 +69,15 @@ bash install-pi.sh --service
 The installer validates the generated service using `systemd-analyze verify` before installing it. The systemd service runs as the installing user, with Bluetooth and serial groups, and listens on the local network on port 8787. It starts the server without opening a browser or auto-connecting to a vehicle. Open the web address from a phone or laptop and select the receiver. Avoid starting a second copy while the service is running.
 
 ```bash
-sudo systemctl status obdwhiz --no-pager
-journalctl -u obdwhiz -n 50 --no-pager
-sudo systemctl restart obdwhiz
-sudo systemctl stop obdwhiz
+sudo systemctl status proactive --no-pager
+journalctl -u proactive -n 50 --no-pager
+sudo systemctl restart proactive
+sudo systemctl stop proactive
 ```
 
-Disable automatic startup with `sudo systemctl disable --now obdwhiz`. Re-run `bash install-pi.sh --service` after moving the app directory. The service uses SIGINT for normal application shutdown and a private file-creation mask for new scan/key files.
+Disable automatic startup with `sudo systemctl disable --now proactive`. Re-run `bash install-pi.sh --service` after moving the app directory. The service uses SIGINT for normal application shutdown and a private file-creation mask for new scan/key files.
 
-On a Pi installed from GitHub with `--service`, sign in as an administrator and open **Configuration → Pi maintenance**. **Update from GitHub** pulls the public `main` branch, stages any changed Python dependencies, and restarts ProActive. The web updater requires a clean checkout on `main`. If an update fails, check `journalctl -u obdwhiz-update.service`. Run the shell installer again when a release calls for system packages or service-unit changes. **Reboot Pi** restarts the whole Pi after confirmation.
+On a Pi installed from GitHub with `--service`, sign in as an administrator and open **Configuration → Pi maintenance**. **Update from GitHub** pulls the public `main` branch, stages any changed Python dependencies, and restarts ProActive. The web updater requires a clean checkout on `main`. If an update fails, check `journalctl -u proactive-update.service`. Run the shell installer again when a release calls for system packages or service-unit changes. **Reboot Pi** restarts the whole Pi after confirmation.
 
 In **Add a Vehicle**, the radio selector identifies onboard Bluetooth and external USB dongles when the Pi exposes their hardware bus. If the Carista moves to a different dongle, select that radio, discover the Carista, then use **Add to fleet** to update the fleet reader's radio. In **Scanner Inventory**, open the reader and choose **Edit profile → Delete scanner** to end its assignment and remove it from fleet scans while keeping its scan history.
 
@@ -121,9 +115,9 @@ If setup needs attention:
 
 ## Automatic fleet diagnostics
 
-The Pi supports **10 enrolled Carista EVO readers**, managed under **Configuration → Fleet Scans**. Discover a receiver in **Add a Vehicle**, then select **Add to fleet**. A successful manual **Connect & scan** also enrolls the reader when capacity is available and immediately initializes diagnostics and saves a code scan. Pairing is optional for many BLE readers; failed bonding does not mean direct BLE connection is unsupported. Other apps must release the receiver.
+The Pi supports **10 enrolled Carista EVO readers**, managed in the administrator-only **Fleet Scans** tab. Discover a receiver in **Add a Vehicle**, then select **Add to fleet**. A successful manual **Connect & scan** also enrolls the reader when capacity is available and immediately initializes diagnostics and saves a code scan. Pairing is optional for many BLE readers; failed bonding does not mean direct BLE connection is unsupported. Other apps must release the receiver.
 
-The service runs a presence monitor and scans enrolled readers one at a time after boot. Each reader gets an initial scan, then a regular scan **every 24 hours** while reachable. If a reader is unreachable for **30 minutes** or longer, its return triggers a scan and restarts its regular interval. Admins can change both durations or pause automatic scanning under **Configuration → Fleet Scans**. Failed scheduled attempts retry after 30 seconds while the reader is reachable. In-flight reads finish before a pause takes effect.
+The service runs a presence monitor and scans enrolled readers one at a time after boot. Each reader gets an initial scan, then a regular scan **every 24 hours** while reachable. If a reader is unreachable for **30 minutes** or longer, its return triggers a scan and restarts its regular interval. Admins can change both durations or pause automatic scanning in **Fleet Scans**. Failed scheduled attempts retry after 30 seconds while the reader is reachable. In-flight reads finish before a pause takes effect.
 
 Each automatic connection reads the VIN, monitor evidence and standard stored/pending/permanent codes (modes 03, 07 and 0A), plus supply voltage. Automatic scans skip live-PID and freeze-frame collection. The full manual scan remains available. A captured VIN binds the reader to its vehicle. A later VIN mismatch is recorded as a failed attempt rather than relabeling another vehicle. Missing/unsupported replies remain explicit coverage gaps.
 
@@ -160,19 +154,19 @@ Requires Windows 10/11, Python 3.11+ and working Bluetooth. Double-click **Start
 
 ## Build a distributable Pi archive
 
-From this source directory, run `python tools/build_release.py` (or `.venv/bin/python tools/build_release.py` on Linux). This creates `output/obdwhiz-pi-0.7.0.tar.gz` plus a SHA-256 checksum. Shell scripts are packaged with Linux line endings and executable permissions.
+From this source directory, run `python tools/build_release.py` (or `.venv/bin/python tools/build_release.py` on Linux). This creates `output/proactive-pi-0.7.2.tar.gz` plus a SHA-256 checksum. Shell scripts are packaged with Linux line endings and executable permissions.
 
 The archive uses an explicit source-file allowlist. It includes the application, installer, launchers, Bluetooth checker, tests and documentation. It excludes `.env`, `.local`, scan history/VINs, `.venv`, caches, screenshots and previous output. Installation downloads dependencies; this is not an offline image. Rebuilding replaces the same versioned archive.
 
-For upgrades, stop OBDWhiz and back up `.local` and your private `.env` before replacing source files in the existing app directory. Re-run the installer and restart the service. Preserve those local files; do not copy a Windows `.venv`. To move existing scan history from Windows, stop the Windows server before copying its complete `.local` directory into the Pi app directory; history is not included in the release archive.
+For upgrades, stop ProActive and back up `.local` and your private `.env` before replacing source files in the existing app directory. Re-run the installer and restart the service. Preserve those local files; do not copy a Windows `.venv`. To move existing scan history from Windows, stop the Windows server before copying its complete `.local` directory into the Pi app directory; history is not included in the release archive.
 
 ## Connect and scan
 
 1. Plug in the Carista EVO, turn the ignition on and keep the Pi within Bluetooth range. Close Carista or other apps that are using the adapter.
 2. Open **Add a Vehicle → Discover receivers** and select your adapter. Discovery includes Bluetooth LE advertisements and available operating-system serial ports.
-3. For BLE, OBDWhiz automatically selects the **Carista EVO UART pair verified on your adapter**: service `000018f0-0000-1000-8000-00805f9b34fb`, TX `00002af1-0000-1000-8000-00805f9b34fb`, RX `00002af0-0000-1000-8000-00805f9b34fb`. Handles are discovered dynamically. Other adapters use a suggested writable/notifying pair that you must confirm. Initialization validates an ELM-compatible identity before vehicle reads.
+3. For BLE, ProActive automatically selects the **Carista EVO UART pair verified on your adapter**: service `000018f0-0000-1000-8000-00805f9b34fb`, TX `00002af1-0000-1000-8000-00805f9b34fb`, RX `00002af0-0000-1000-8000-00805f9b34fb`. Handles are discovered dynamically. Other adapters use a suggested writable/notifying pair that you must confirm. Initialization validates an ELM-compatible identity before vehicle reads.
 4. If the EVO exposes a Bluetooth serial profile, configure the serial connection in your operating system first, then select its port (for example /dev/ttyUSB0 on Linux or an outgoing COM port on Windows) and baud rate. BLE is the primary path; serial availability depends on the hardware. Do not select unrelated devices or COM ports.
-5. Click **Initialize diagnostics**. OBDWhiz sets ELM auto protocol selection, enables headers, checks for responding OBD ECUs and reads supported PID bitmaps.
+5. Click **Initialize diagnostics**. ProActive sets ELM auto protocol selection, enables headers, checks for responding OBD ECUs and reads supported PID bitmaps.
 6. **Vehicle context** opens after pairing or connecting. Enter the make, model, year, powertrain, platform/software and symptoms. Click **Read diagnostic codes**.
 
 All adapter operations are serialized. A timeout or transport error closes the connection to prevent a late reply from being treated as the next command's result. Reconnect after these errors. Raw ELM request/response evidence is retained with each scan. Unsupported/negative responses produce coverage warnings instead of an all-clear claim.
@@ -196,7 +190,7 @@ All adapter operations are serialized. A timeout or transport error closes the c
 | Tire-size coding, ECU coding, adaptation writes or actuator tests | **Not implemented**. |
 | Physical adapter / vehicle verification | EVO connected, initialized, completed two real standard OBD scans, and saved nine live polling cycles. This does not establish all vehicle/module coverage. |
 
-Current-generation Mercedes-Benz, BMW, Rolls-Royce, Ferrari, Lamborghini and McLaren are supported as explicit **research contexts and imported code records**, not as verified full diagnostic/coding packages. Universal access and unpublished code resolution cannot be guaranteed. OBDWhiz does not recover proprietary definitions from adapter firmware, bypass gateway authentication or fabricate manufacturer command sequences.
+Current-generation Mercedes-Benz, BMW, Rolls-Royce, Ferrari, Lamborghini and McLaren are supported as explicit **research contexts and imported code records**, not as verified full diagnostic/coding packages. Universal access and unpublished code resolution cannot be guaranteed. ProActive does not recover proprietary definitions from adapter firmware, bypass gateway authentication or fabricate manufacturer command sequences.
 
 The adapter command boundary allows a fixed set of ELM configuration commands and diagnostic reads only. Code clearing (mode 04), ECU writes, security access, resets and arbitrary raw commands are not exposed. AI research has no route to issue adapter commands.
 
@@ -276,7 +270,7 @@ Anyone who can reach the installed service can use guest mode to view shared veh
 
 ```bash
 .venv/bin/python -m unittest discover -s tests -v
-# Optional development check when Node.js is installed (not required to run OBDWhiz):
+# Optional development check when Node.js is installed (not required to run ProActive):
 node --check web/app.js
 ```
 

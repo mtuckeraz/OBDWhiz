@@ -50,13 +50,13 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m pip check
 .venv/bin/python -c 'import bleak, serial; import bleak.backends.bluezdbus.client'
-chmod +x Start-OBDWhiz.sh install-pi.sh
+chmod +x Start-ProActive.sh install-pi.sh
 
 if "$service"; then
   sudo apt-get install -y git polkitd
   unit_dir="$(mktemp -d)"
-  unit_file="$unit_dir/obdwhiz.service"
-  update_unit="$unit_dir/obdwhiz-update.service"
+  unit_file="$unit_dir/proactive.service"
+  update_unit="$unit_dir/proactive-update.service"
   rule_file="$unit_dir/50-proactive-maintenance.rules"
   trap 'rm -f -- "$unit_file" "$update_unit" "$rule_file"; rmdir -- "$unit_dir"' EXIT
   .venv/bin/python tools/render_service.py "$project_dir" "$(id -un)" "$(id -gn)" > "$unit_file"
@@ -64,13 +64,18 @@ if "$service"; then
   .venv/bin/python tools/render_service.py "$project_dir" "$(id -un)" "$(id -gn)" policy > "$rule_file"
   # Verify the actual generated unit before replacing an existing service.
   sudo systemd-analyze verify "$unit_file" "$update_unit"
-  sudo install -m 0644 "$unit_file" /etc/systemd/system/obdwhiz.service
-  sudo install -m 0644 "$update_unit" /etc/systemd/system/obdwhiz-update.service
+  sudo install -m 0644 "$unit_file" /etc/systemd/system/proactive.service
+  sudo install -m 0644 "$update_unit" /etc/systemd/system/proactive-update.service
   sudo install -m 0644 "$rule_file" /etc/polkit-1/rules.d/50-proactive-maintenance.rules
+  # On upgrade, the previous unit from this checkout must release port 8787.
+  legacy_unit=obdwhiz.service
+  if [[ "$(systemctl show -p WorkingDirectory --value "$legacy_unit" 2>/dev/null || true)" == "$project_dir" ]]; then
+    sudo systemctl disable --now "$legacy_unit"
+  fi
   sudo systemctl daemon-reload
-  sudo systemctl enable obdwhiz.service
-  sudo systemctl restart obdwhiz.service
-  sudo systemctl --no-pager --full status obdwhiz.service
+  sudo systemctl enable proactive.service
+  sudo systemctl restart proactive.service
+  sudo systemctl --no-pager --full status proactive.service
 fi
 
 if ! .venv/bin/python tools/check_bluetooth.py; then
@@ -81,8 +86,8 @@ if "$service"; then
   printf 'The boot service is running with the new groups. Open http://%s.local:8787 from your phone or laptop.\n' "$(hostname -s)"
 else
   printf 'Log out/in before using the manual launcher so device groups take effect.\n'
-  printf 'Then run: bash Start-OBDWhiz.sh --lan\n'
+  printf 'Then run: bash Start-ProActive.sh --lan\n'
 fi
-printf '\nSign in to ProActive with your username and password. New installations require a password change at first sign-in.\n'
+printf '\nOpen the URL for user mode. Use Sign in for an administrator or named account. New accounts change their initial password at first sign-in.\n'
 printf 'Bluetooth scan check: .venv/bin/python tools/check_bluetooth.py --scan\n'
 printf 'After installation, Bluetooth power, discovery, pairing and PIN entry are available in the web interface.\n'

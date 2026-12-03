@@ -9,7 +9,7 @@ import sys
 ADAPTER = 'org.bluez.Adapter1'
 DEVICE = 'org.bluez.Device1'
 PROPERTIES = 'org.freedesktop.DBus.Properties'
-AGENT_PATH = '/org/obdwhiz/agent'
+AGENT_PATH = '/org/proactive/agent'
 
 
 def radio_hardware(path, sysfs=Path('/sys/class/bluetooth')):

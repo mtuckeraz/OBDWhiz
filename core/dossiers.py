@@ -102,9 +102,9 @@ class Dossiers:
                 if not self.db.execute('SELECT 1 FROM dossier_users WHERE username=?', (username,)).fetchone():
                     self.seed_account(username, name, username)
             if not self.db.execute("SELECT 1 FROM dossier_users WHERE role='admin'").fetchone():
-                username = 'obdwhiz-admin'
+                username = 'proactive-admin'
                 while self.db.execute('SELECT 1 FROM dossier_users WHERE username=?', (username,)).fetchone():
-                    username = 'obdwhiz-' + uid()[:8]
+                    username = 'proactive-' + uid()[:8]
                 self.seed_account(username, 'Administrator', 'admin')
             self.db.execute('INSERT INTO dossier_migrations VALUES(2)')
 

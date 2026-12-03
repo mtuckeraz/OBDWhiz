@@ -10,7 +10,7 @@ import tempfile
 import threading
 import uuid
 
-from .store import DATABASE_FILENAME, LEGACY_DATABASE_FILENAME, data_directory
+from .store import DATABASE_FILENAME, LEGACY_DATABASE_FILENAME, data_directory, deployment_setting
 
 
 class Storage:
@@ -54,7 +54,7 @@ class Storage:
                 raise ValueError(f'ProActive database is missing from {data}.')
             return data, data / 'media'
         data = data_directory(self.root, self.settings)
-        return data, Path(self.settings.get('OBDWHIZ_MEDIA_DIR') or data / 'media').resolve()
+        return data, Path(deployment_setting(self.settings, 'MEDIA_DIR') or data / 'media').resolve()
 
     def check_volume(self, volume_id, path=None):
         volume = next((item for item in self.volumes() if item['id'] == volume_id), None)

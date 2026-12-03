@@ -27,7 +27,7 @@ class SystemdTests(unittest.TestCase):
             (directory / 'bluetooth.service').write_text(
                 '[Unit]\nDescription=Bluetooth validation fixture\n'
                 f'[Service]\nType=oneshot\nExecStart={shutil.which("true")}\n')
-            unit = directory / 'obdwhiz.service'
+            unit = directory / 'proactive.service'
             content = render(str(app), getpass.getuser(), grp.getgrgid(os.getgid()).gr_name)
             environment = dict(os.environ, SYSTEMD_UNIT_PATH=f'{directory}:')
 
@@ -39,7 +39,7 @@ class SystemdTests(unittest.TestCase):
             correct = verify(content)
             self.assertEqual(correct.returncode, 0, correct.stdout + correct.stderr)
             self.assertIn('After=bluetooth.service network.target local-fs.target', content)
-            updater = directory / 'obdwhiz-update.service'
+            updater = directory / 'proactive-update.service'
             updater.write_text(render_update(str(app), getpass.getuser(), grp.getgrgid(os.getgid()).gr_name),
                                encoding='utf-8')
             update_check = subprocess.run(['systemd-analyze', 'verify', '--man=no', str(updater)],

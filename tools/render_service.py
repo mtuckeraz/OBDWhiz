@@ -70,7 +70,7 @@ User={user}
 Group={group}
 WorkingDirectory={working_directory(str(root))}
 ExecStart=/bin/bash {quoted(str(root / 'tools/update_pi.sh'), executable=True)}
-ExecStartPost=+/usr/bin/systemctl --no-block restart obdwhiz.service
+ExecStartPost=+/usr/bin/systemctl --no-block restart proactive.service
 TimeoutStartSec=15min
 UMask=0077
 NoNewPrivileges=true
@@ -83,7 +83,7 @@ def render_policy(directory, user, group):
     return f'''polkit.addRule(function(action, subject) {{
     if (action.id === "org.freedesktop.systemd1.manage-units" &&
         subject.user === {json.dumps(user)} && action.lookup("verb") === "start" &&
-        (action.lookup("unit") === "obdwhiz-update.service" || action.lookup("unit") === "reboot.target")) {{
+        (action.lookup("unit") === "proactive-update.service" || action.lookup("unit") === "reboot.target")) {{
         return polkit.Result.YES;
     }}
 }});

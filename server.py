@@ -28,7 +28,7 @@ for line in (ROOT / '.env').read_text(encoding='utf-8').splitlines() if (ROOT / 
 
 from core import obd
 from core.adapter import Adapter
-from core.access import BrowserAccess, GUEST_COOKIE, GUEST_LIFETIME, guest_identity
+from core.access import BrowserAccess, GUEST_COOKIE, GUEST_LIFETIME, LEGACY_GUEST_COOKIE, SESSION_COOKIE, guest_identity
 from core.bluetooth import ADAPTER, DEVICE, Bluetooth
 from core.deletions import Deletions
 from core.fleet import Fleet
@@ -40,7 +40,8 @@ from core.scan_worker import ScanWorker
 from core.scanners import SPECIAL_FUNCTIONS, ScannerRegistry
 from core.research import Research
 from core.scan_pdf import summary_pdf
-from core.store import VEHICLE_FIELDS, Store, app_database, data_directory, definition_source_batches, read_definition_csv
+from core.store import (VEHICLE_FIELDS, Store, app_database, data_directory, definition_source_batches,
+                        deployment_setting, read_definition_csv)
 from core.storage import Storage
 
 
@@ -66,7 +67,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
         finally:
             loop.close()
 
-    thread = threading.Thread(target=run_loop, daemon=True, name='obdwhiz-bluetooth')
+    thread = threading.Thread(target=run_loop, daemon=True, name='proactive-bluetooth')
     thread.start()
     adapter = Adapter(store.save_scan, store.samples)
     adapter.bluetooth = bluetooth
@@ -262,8 +263,12 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
             path = urlparse(self.path).path
             cookie = self.headers.get('Cookie')
             self.user = access.identity(cookie) if access else None
+            self.legacy_guest_token = ''
             if guest_access and not self.user:
-                self.user = guest_identity(access.token(cookie, GUEST_COOKIE))
+                token = access.token(cookie, GUEST_COOKIE)
+                if not token:
+                    self.legacy_guest_token = token = access.token(cookie, LEGACY_GUEST_COOKIE)
+                self.user = guest_identity(token)
             repository = path in ('/api/storage', '/api/special-functions', '/api/system',
                                   '/api/bluetooth/reset-device') or path.startswith(
                 ('/api/dossiers', '/api/media/', '/api/staff', '/api/adapters', '/api/scan-jobs'))
@@ -311,7 +316,7 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
             self.send_headers(status, 'application/json; charset=utf-8', len(body), cookie)
             self.wfile.write(body)
 
-        def session_cookie(self, token, *, name='obdwhiz_session', lifetime=BrowserAccess.lifetime):
+        def session_cookie(self, token, *, name=SESSION_COOKIE, lifetime=BrowserAccess.lifetime):
             secure = '; Secure' if tls else ''
             return f'{name}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={lifetime}{secure}'
 
@@ -326,6 +331,8 @@ def create_app(data_path=None, *, lan=False, authenticated=False, access_key=Non
                         token = secrets.token_urlsafe(32)
                         self.user = guest_identity(token)
                         cookie = self.session_cookie(token, name=GUEST_COOKIE, lifetime=GUEST_LIFETIME)
+                    elif self.legacy_guest_token:
+                        cookie = self.session_cookie(self.legacy_guest_token, name=GUEST_COOKIE, lifetime=GUEST_LIFETIME)
                     return self.json({'required': bool(access) and not guest_access,
                                       'authenticated': not access or bool(self.user), 'user': self.user}, cookie=cookie)
                 if path == '/api/storage':
@@ -702,18 +709,18 @@ def main():
             data, media_path = storage.prepare()
         else:
             data = data_directory(ROOT, os.environ)
-            media_path = os.environ.get('OBDWHIZ_MEDIA_DIR')
+            media_path = deployment_setting(os.environ, 'MEDIA_DIR')
     except ValueError as exc:
         sys.exit(str(exc))
-    cert = os.environ.get('OBDWHIZ_TLS_CERT')
-    private_key = os.environ.get('OBDWHIZ_TLS_KEY')
+    cert = deployment_setting(os.environ, 'TLS_CERT')
+    private_key = deployment_setting(os.environ, 'TLS_KEY')
     if bool(cert) != bool(private_key):
-        sys.exit('Configure both OBDWHIZ_TLS_CERT and OBDWHIZ_TLS_KEY for HTTPS.')
+        sys.exit('Configure both PROACTIVE_TLS_CERT and PROACTIVE_TLS_KEY for HTTPS.')
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER) if cert else None
     if context:
         context.load_cert_chain(cert, private_key)
     handler, adapter, run, loop, store = create_app(app_database(data), lan=args.lan, authenticated=True,
-        media_path=media_path, tls=bool(context), public_host=os.environ.get('OBDWHIZ_PUBLIC_HOST'), storage=storage,
+        media_path=media_path, tls=bool(context), public_host=deployment_setting(os.environ, 'PUBLIC_HOST'), storage=storage,
         guest_access=True)
     try:
         httpd = ThreadingHTTPServer(('0.0.0.0' if args.lan else '127.0.0.1', args.port), handler)
@@ -725,7 +732,7 @@ def main():
         httpd.daemon_threads = False
     run(adapter.fleet.start())
     run(adapter.scan_worker.start())
-    mail_worker = threading.Thread(target=adapter.notifications.run, daemon=True, name='obdwhiz-notifications')
+    mail_worker = threading.Thread(target=adapter.notifications.run, daemon=True, name='proactive-notifications')
     mail_worker.start()
     print(f'ProActive ready on port {args.port} ({"LAN" if args.lan else "localhost"}; guest access enabled)', flush=True)
     if args.open:

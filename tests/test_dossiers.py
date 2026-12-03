@@ -217,6 +217,11 @@ class DossierTests(unittest.TestCase):
         self.assertIn('HttpOnly; SameSite=Strict', headers['Set-Cookie'])
         guest = headers['Set-Cookie'].split(';')[0]
         self.assertEqual(self.api('/api/session', cookie=guest)['user'], session['user'])
+        legacy_guest = 'obdwhiz_guest=' + guest.split('=', 1)[1]
+        status, migration_headers, body = self.request('/api/session', cookie=legacy_guest)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)['user'], session['user'])
+        self.assertEqual(migration_headers['Set-Cookie'].split(';')[0], guest)
         other_headers = self.request('/api/session')[1]
         other_guest = other_headers['Set-Cookie'].split(';')[0]
         self.assertNotEqual(guest, other_guest)

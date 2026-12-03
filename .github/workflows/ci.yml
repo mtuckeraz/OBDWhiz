@@ -28,7 +28,7 @@ jobs:
           systemd-analyze --version
           dbus-daemon --version
           bash -n install-pi.sh
-          bash -n Start-OBDWhiz.sh
+          bash -n Start-ProActive.sh
           bash -n tools/update_pi.sh
           bash install-pi.sh --help
           node --check web/app.js
